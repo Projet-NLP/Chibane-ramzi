@@ -1,0 +1,11 @@
+id,y_true,SVM,Decision Tree,Random Forest,KNN,Logistic Regression
+70468082,histoire,histoire,histoire,histoire,histoire,histoire
+64903074,histoire,histoire,histoire,histoire,histoire,histoire
+49264728,histoire,histoire,philosophie,histoire,histoire,histoire
+69642748,histoire,histoire,histoire,histoire,histoire,histoire
+47374181,histoire,histoire,histoire,histoire,histoire,histoire
+39370261,philosophie,philosophie,histoire,philosophie,philosophie,philosophie
+64649427,philosophie,philosophie,philosophie,philosophie,philosophie,philosophie
+97913150,philosophie,philosophie,philosophie,philosophie,philosophie,philosophie
+16081680,philosophie,philosophie,philosophie,philosophie,philosophie,philosophie
+58172041,philosophie,philosophie,philosophie,philosophie,philosophie,philosophie
