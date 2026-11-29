@@ -1,17 +1,3 @@
-# Classification thématique de livres arabes : partie Étudiant 2 (TF-IDF)
-
-Mini-projet de **Natural Language Processing**, Master 2 HPC, USTHB (2026/2027, Dr S. Kali Ali).
-Le projet s'appuie sur l'article de T. Sabri, O. El Beggar et M. Kissi, *Comparative study of Arabic text
-classification using feature vectorization methods*, Procedia Computer Science 198 (2022) 269-275, qui
-compare 5 classifieurs (SVM, arbre de décision, forêt aléatoire, KNN, régression logistique) sur
-3 représentations de textes (comptage de mots, TF-IDF, word2vec).
-
-Ce dépôt contient le travail de l'**Étudiant 2** :
-
-* collecte de **2 thèmes** de livres arabes sur [safahat.org](https://www.safahat.org) (Fondation Hindawi) : **histoire** et **philosophie**, 25 livres chacun ;
-* prétraitement du texte arabe ;
-* représentation **TF-IDF** (représentation n°2 de l'article) ;
-* entraînement et évaluation des **5 classifieurs** de l'article.
 
 ## Structure du dépôt
 
