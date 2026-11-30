@@ -1,25 +1,9 @@
 #!/usr/bin/env python3
 """
-preprocess_arabic.py : prétraitement des textes arabes du Bloc 1 (Étudiant 2).
-
 Entrée  : data/raw/student_2_books.jsonl   (id, title, author, theme, url, text, student_id, ...)
 Sortie  : data/processed/student_2_preprocessed.jsonl  (1 document par ligne), avec :
           text_raw (brut), text_clean, tokens, n_tokens, status, split
           + tous les champs d'origine (id, title, author, theme, url, student_id) => traçabilité.
-
-Principe anti-fuite de données (data leakage) :
-  * Toutes les étapes ci-dessous sont SANS ÉTAT : chaque document est traité seul, aucune
-    statistique du corpus n'est calculée ici (pas de vocabulaire, pas d'IDF).
-  * Le découpage train/test est fait ICI, une seule fois, PAR LIVRE et stratifié par thème,
-    avec une graine fixe. Tout le monde du groupe réutilise la colonne `split`.
-  * Plus tard : TfidfVectorizer.fit() uniquement sur split == "train", puis .transform() sur "test".
-  * Option --chunk-size : un livre est coupé en morceaux ; chaque morceau hérite du split de son
-    livre (sinon des morceaux d'un même livre seraient en train ET en test = fuite).
-
-Usage :
-  python -m src.preprocessing.preprocess_arabic
-  python -m src.preprocessing.preprocess_arabic --normalize-ta-marbuta --min-tokens 200
-  python -m src.preprocessing.preprocess_arabic --chunk-size 1000          # plus d'exemples d'entraînement
 """
 import argparse
 import json
