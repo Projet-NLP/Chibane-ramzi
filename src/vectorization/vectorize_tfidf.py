@@ -1,24 +1,12 @@
 #!/usr/bin/env python3
 """
-vectorize_tfidf.py : représentation TF-IDF des textes arabes prétraités (Étudiant 2, Bloc 3).
+vectorize_tfidf.py : représentation TF-IDF des textes arabes prétraités 
 
 Entrée  : data/processed/student_2_preprocessed.jsonl (ou .csv) produit par preprocess_arabic.py
           colonnes utilisées : id, theme, text_clean, status, split (+ parent_id si découpé en morceaux)
 Sortie  : data/processed/tfidf/ -> X_train.npz, X_test.npz, y_train.npy, y_test.npy, ids_*.json,
           vectorizer.joblib, vocabulary.json   (rechargeables par le Bloc 4 avec load_artifacts())
 
-Anti-fuite de données (data leakage) :
-  1. Le découpage train/test est décidé AVANT toute vectorisation (colonne `split` du Bloc 2,
-     par livre et stratifié par thème ; sinon découpage de secours reproductible, aussi par livre).
-  2. Le vocabulaire ET les IDF sont appris par `fit` sur le TRAIN uniquement ;
-     le test est seulement `transform`é (mots inconnus ignorés).
-  3. Pour la validation croisée, utiliser make_pipeline(...) : le vectoriseur est ré-ajusté dans
-     chaque pli sur le sous-train seulement (jamais d'IDF calculé sur le pli de validation).
-
-Usage :
-  python -m src.vectorization.vectorize_tfidf
-  python -m src.vectorization.vectorize_tfidf --ngram-max 2 --max-features 20000 --min-df 2 --max-df 0.9
-  python -m src.vectorization.vectorize_tfidf --check-explicit        # compare le TF-IDF explicite à scikit-learn
 """
 import argparse
 import csv
@@ -251,7 +239,7 @@ def check_explicit_against_sklearn(train: List[dict], sublinear: bool = True) ->
 
 
 # ---------------------------------------------------------------------
-# Sauvegarde / rechargement (pour le Bloc 4)
+# Sauvegarde / rechargement
 # ---------------------------------------------------------------------
 def save_artifacts(data: TfidfData, out_dir: Union[str, Path]) -> None:
     out = Path(out_dir)
