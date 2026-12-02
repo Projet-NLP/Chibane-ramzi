@@ -1,19 +1,4 @@
-"""
-vectorize_tfidf.py : représentation TF-IDF écrite à la main.
 
-Formules :
-    TF(t, d)     = n(t,d) / n(d)          n(t,d) : occurrences de t dans d ; n(d) : nombre de termes de d
-    IDF(t)       = log( N / (n(t) + 1) )  N : nombre de documents ; n(t) : nombre de documents contenant t
-    TF-IDF(t, d) = TF(t, d) * IDF(t)
-    cosinus(A, B) = (A . B) / (||A|| * ||B||)
-Option NORMALISER : chaque vecteur TF-IDF est divisé par sa norme ||A|| (pas dans la formule TF-IDF de base).
-
-Le vocabulaire et l'IDF sont calculés sur le TRAIN uniquement (on ne teste pas sur les données
-d'entraînement). Le test utilise le vocabulaire et l'IDF du train ; les mots inconnus sont ignorés.
-
-Entrée : data/processed/student_2_preprocessed.jsonl (colonnes tokens, theme, split, status)
-Sortie : data/processed/tfidf/ : vocabulary.json, idf.json, X_train.npy, X_test.npy, documents.json
-"""
 import json
 import math
 import os
