@@ -7,7 +7,7 @@
 | `metadata/student_2_books.csv` | Liste des 50 livres (25 `histoire`, 25 `philosophie`) | Oui |
 | `raw/student_2_books.jsonl` | Livres collectés : métadonnées et texte complet | Non |
 | `processed/student_2_preprocessed.jsonl` | Textes nettoyés, tokens, colonne `split` (train/test) | Non |
-| `processed/tfidf/` | Matrices TF-IDF, vectoriseur, vocabulaire | Non |
+| `processed/tfidf/` | Matrices TF-IDF (`X_train.npy`, `X_test.npy`), vocabulaire, IDF | Non |
 
 ## Pourquoi les textes ne sont pas sur GitHub
 
@@ -47,6 +47,6 @@ Le scraper parcourt les pages des deux catégories dans l'ordre du site et garde
 
 ## Vérifications faites sur le corpus
 
-* Aucun champ vide (id, titre, auteur, thème, URL) et aucun doublon d'id, d'URL, de titre ou de texte.
+* Aucun champ vide (id, titre, auteur, thème, URL) et aucun doublon d'id, d'URL ou de titre dans `metadata/student_2_books.csv`.
 * Aucun livre présent dans les deux thèmes.
-* Deux livres classés « histoire » par Safahat sont mal classés par tous les modèles (`results/tables/student_2_tfidf_hard_documents.csv`). L'étiquette vient de la catégorie du site, pas d'un jugement sur le contenu.
+* L'étiquette de chaque livre vient de la catégorie du site, pas d'un jugement sur le contenu : certains livres classés « histoire » peuvent être proches de la philosophie, et inversement.

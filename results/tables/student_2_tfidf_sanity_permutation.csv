@@ -1,6 +1,0 @@
-model,accuracy_shuffled_mean,accuracy_shuffled_std
-SVM,0.38,0.1932
-Decision Tree,0.53,0.1567
-Random Forest,0.42,0.1033
-KNN,0.4,0.1563
-Logistic Regression,0.39,0.1969
