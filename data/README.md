@@ -1,41 +1,36 @@
 # Données
 
-## Contenu du dossier
-
-| Chemin | Contenu | Sur GitHub ? |
+| Chemin | Contenu | Sur GitHub |
 |---|---|---|
-| `metadata/student_2_books.csv` | Liste des 50 livres (25 `histoire`, 25 `philosophie`) | Oui |
-| `raw/student_2_books.jsonl` | Livres collectés : métadonnées et texte complet | Non |
-| `processed/student_2_preprocessed.jsonl` | Textes nettoyés, tokens, colonne `split` (train/test) | Non |
-| `processed/tfidf/` | Matrices TF-IDF (`X_train.npy`, `X_test.npy`), vocabulaire, IDF | Non |
+| `metadata/student_2_books.csv` | liste des 50 livres (25 histoire, 25 philosophie) | oui |
+| `raw/student_2_books.jsonl` | livres collectés, avec le texte complet | non |
+| `processed/student_2_preprocessed.jsonl` | tokens, texte nettoyé, colonne `split` (train/test) | non |
+| `processed/tfidf/` | matrices TF-IDF, vocabulaire, IDF | non |
 
 ## Pourquoi les textes ne sont pas sur GitHub
 
-Les livres viennent de la Fondation Hindawi ([safahat.org](https://www.safahat.org)). Sa [FAQ](https://www.safahat.org/faqs/) dit que les livres sont gratuits pour un usage personnel seulement, et qu'il est interdit de les vendre ou de les republier. On ne met donc sur GitHub que :
+Les livres viennent de [safahat.org](https://www.safahat.org) (Fondation Hindawi). D'après leur [FAQ](https://www.safahat.org/faqs/), ils sont gratuits pour un usage personnel et il est interdit de les vendre ou de les republier. On met donc seulement la liste des livres et le code pour les récupérer. `raw/` et `processed/` sont dans le `.gitignore`.
 
-* les métadonnées (id, titre, auteur, thème, URL, nombre de mots) ;
-* le code qui permet de refaire la collecte.
+Pour le rendu, il faudra voir avec l'enseignant comment lui donner le corpus.
 
-`raw/` et `processed/` sont ignorés par `.gitignore`. Pour le rendu, il faudra voir avec l'enseignant comment lui remettre le corpus.
-
-## Colonnes de `metadata/student_2_books.csv`
+## Colonnes de `student_2_books.csv`
 
 | Colonne | Description |
 |---|---|
-| `id` | Identifiant Safahat du livre (fin de l'URL : `/books/<id>/`) |
-| `title` | Titre |
-| `author` | Auteur |
+| `id` | id du livre sur Safahat (fin de l'URL) |
+| `title` | titre |
+| `author` | auteur |
 | `theme` | `histoire` ou `philosophie` (catégorie du livre sur Safahat) |
-| `url` | URL de la page du livre |
+| `url` | page du livre |
 | `student_id` | `student_2` |
-| `n_chapters` | Nombre de chapitres collectés |
-| `n_words` | Nombre de mots du texte brut (séparés par des espaces) |
+| `n_chapters` | nombre de chapitres collectés |
+| `n_words` | nombre de mots du texte brut |
 
-Les deux catégories sont `https://www.safahat.org/books/categories/history/` et `https://www.safahat.org/books/categories/philosophy/`.
+Le fichier n'a ni champ vide ni doublon (id, url, titre).
 
-## Reconstruire le corpus
+## Refaire le corpus
 
-Depuis la racine du dépôt (installation dans le `README.md` principal) :
+Depuis la racine du dépôt :
 
 ```bash
 python -m src.scraping.scraper_safahat --limit 25 --contact ton.email@univ
@@ -43,10 +38,4 @@ python -m src.scraping.export_metadata
 python -m src.preprocessing.preprocess_arabic
 ```
 
-Le scraper parcourt les pages des deux catégories dans l'ordre du site et garde les 25 premiers livres de chaque thème. Si le site ajoute ou retire des livres, la sélection peut changer : `metadata/student_2_books.csv` reste la liste des 50 livres utilisés ici.
-
-## Vérifications faites sur le corpus
-
-* Aucun champ vide (id, titre, auteur, thème, URL) et aucun doublon d'id, d'URL ou de titre dans `metadata/student_2_books.csv`.
-* Aucun livre présent dans les deux thèmes.
-* L'étiquette de chaque livre vient de la catégorie du site, pas d'un jugement sur le contenu : certains livres classés « histoire » peuvent être proches de la philosophie, et inversement.
+Le scraper garde les 25 premiers livres de chaque catégorie, dans l'ordre du site. Si le site change, la sélection peut changer : `student_2_books.csv` reste la liste des 50 livres utilisés.

@@ -1,11 +1,9 @@
 """
-preprocess_arabic.py : prétraitement des textes arabes.
+Prétraitement des textes arabes.
 
 Entrée : data/raw/student_2_books.jsonl
-Sortie : data/processed/student_2_preprocessed.jsonl (1 livre par ligne), avec les champs d'origine
-         (sans le texte brut) + text_clean, tokens, n_tokens, status, split
-
-Le découpage train/test est fait ici, une seule fois, par livre et par thème.
+Sortie : data/processed/student_2_preprocessed.jsonl (un livre par ligne)
+Le découpage train/test est fait ici, par livre.
 """
 import json
 import os
@@ -15,9 +13,7 @@ from collections import Counter
 
 import nltk
 
-# ---------------------------------------------------------------------
-# Paramètres (à modifier ici)
-# ---------------------------------------------------------------------
+# paramètres
 INPUT = "data/raw/student_2_books.jsonl"
 OUTPUT = "data/processed/student_2_preprocessed.jsonl"
 
@@ -30,7 +26,7 @@ MIN_TOKENS = 100                # en dessous, le livre est marqué "too_short"
 TEST_SIZE = 0.2
 SEED = 42
 
-# Mots vides arabes (notre liste ; on y ajoute celle de NLTK)
+# nos stopwords (ceux de NLTK sont ajoutés plus bas)
 BASE_STOPWORDS = """
 من في على الى إلى عن مع هذا هذه هذان هاتان ذلك تلك هؤلاء أولئك اولئك هنا هناك هنالك
 الذي التي الذين اللذان اللتان اللاتي اللائي ما ماذا متى أين اين كيف لماذا هل
@@ -48,16 +44,13 @@ BASE_STOPWORDS = """
 """.split()
 
 
-# ---------------------------------------------------------------------
-# 1) Nettoyage du texte (re.sub)
-# ---------------------------------------------------------------------
+# nettoyage du texte
 def nettoyer_texte(text):
-    """Normalise le texte arabe. Le texte est ensuite découpé en tokens avec RegexpTokenizer."""
-    text = re.sub(r"[ؐ-ًؚ-ٰٟۖ-ۭ]", "", text)   # diacritiques (tashkeel)
+    text = re.sub(r"[ؐ-ًؚ-ٰٟۖ-ۭ]", "", text)   # diacritiques
     text = text.replace("ـ", "")                                                  # tatweel
     text = re.sub(r"[أإآٱ]", "ا", text)                                           # alef
     text = text.replace("ى", "ي")                                                 # alef maqsura
-    text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")            # lettres persanes / urdu
+    text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")            # lettres persanes
     text = text.replace("ہ", "ه").replace("ھ", "ه")
     if NORMALISER_TA_MARBUTA:
         text = text.replace("ة", "ه")
@@ -66,12 +59,11 @@ def nettoyer_texte(text):
     return text
 
 
-# Tokenisation : on ne garde que les lettres arabes (nltk.RegexpTokenizer)
+# on garde seulement les lettres arabes
 tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
 
 
 def construire_stopwords():
-    """Notre liste + stopwords.words('arabic') de NLTK, nettoyées comme le texte."""
     nltk.download("stopwords", quiet=True)
     mots = set(BASE_STOPWORDS) | set(nltk.corpus.stopwords.words("arabic"))
     stopwords = set()
@@ -84,11 +76,7 @@ stopwords = construire_stopwords() if RETIRER_STOPWORDS else set()
 isri = nltk.stem.ISRIStemmer()
 
 
-# ---------------------------------------------------------------------
-# 2) Prétraitement d'un document
-# ---------------------------------------------------------------------
 def preprocess(doc):
-    """Texte brut -> liste de tokens."""
     doc = nettoyer_texte(doc)
     tokens = tokenizer.tokenize(doc)
     tokens = [t for t in tokens if len(t) >= MIN_LONGUEUR_TOKEN]
@@ -98,11 +86,8 @@ def preprocess(doc):
     return tokens
 
 
-# ---------------------------------------------------------------------
-# 3) Découpage train/test par livre et par thème (tranches de liste)
-# ---------------------------------------------------------------------
 def decouper_train_test(livres):
-    """Retourne {id_livre: "train" ou "test"}. 20 % de chaque thème en test (au moins 1)."""
+    # 20 % des livres de chaque thème vont dans le test
     par_theme = {}
     for livre in livres:
         par_theme.setdefault(livre["theme"], []).append(livre["id"])
@@ -119,9 +104,6 @@ def decouper_train_test(livres):
     return split
 
 
-# ---------------------------------------------------------------------
-# Programme principal
-# ---------------------------------------------------------------------
 def main():
     livres = []
     with open(INPUT, "r", encoding="utf-8") as file:

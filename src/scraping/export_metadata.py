@@ -1,16 +1,5 @@
-#!/usr/bin/env python3
 """
-export_metadata.py : exporte les MÉTADONNÉES du corpus collecté (sans le texte des livres).
-
-Entrée  : data/raw/student_2_books.jsonl   (produit par scraper_safahat.py)
-Sortie  : data/metadata/student_2_books.csv
-          colonnes : id, title, author, theme, url, student_id, n_chapters, n_words
-
-Pourquoi : les textes des livres ne sont pas redistribuables (voir data/README.md) ; ce fichier,
-lui, peut être versionné et permet de reconstruire exactement le même corpus.
-
-Usage :
-  python -m src.scraping.export_metadata
+Exporte la liste des livres (sans le texte) dans data/metadata/student_2_books.csv.
 """
 import argparse
 import csv
@@ -35,7 +24,7 @@ def main() -> None:
             rows.append({"id": r["id"], "title": r["title"], "author": r["author"], "theme": r["theme"],
                          "url": r["url"], "student_id": r["student_id"],
                          "n_chapters": r.get("n_chapters", ""), "n_words": len(r["text"].split())})
-    rows.sort(key=lambda r: (r["theme"], r["id"]))          # ordre stable : thème puis id
+    rows.sort(key=lambda r: (r["theme"], r["id"]))          # tri par thème puis par id
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8", newline="") as f:

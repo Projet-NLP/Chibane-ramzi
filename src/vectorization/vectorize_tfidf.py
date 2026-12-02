@@ -1,18 +1,17 @@
 """
-vectorize_tfidf.py : représentation TF-IDF écrite à la main.
+TF-IDF écrit à la main.
 
-Formules :
-    TF(t, d)     = n(t,d) / n(d)          n(t,d) : occurrences de t dans d ; n(d) : nombre de termes de d
-    IDF(t)       = log( N / (n(t) + 1) )  N : nombre de documents ; n(t) : nombre de documents contenant t
+    TF(t, d)     = n(t,d) / n(d)
+    IDF(t)       = log(N / (n(t) + 1))
     TF-IDF(t, d) = TF(t, d) * IDF(t)
-    cosinus(A, B) = (A . B) / (||A|| * ||B||)
-Option NORMALISER : chaque vecteur TF-IDF est divisé par sa norme ||A|| (pas dans la formule TF-IDF de base).
 
-Le vocabulaire et l'IDF sont calculés sur le TRAIN uniquement (on ne teste pas sur les données
-d'entraînement). Le test utilise le vocabulaire et l'IDF du train ; les mots inconnus sont ignorés.
+n(t,d) : occurrences de t dans d, n(d) : nombre de mots de d,
+N : nombre de documents, n(t) : nombre de documents qui contiennent t.
+Le vocabulaire et l'IDF sont calculés sur le train seulement.
+Option NORMALISER : chaque vecteur est divisé par sa norme (pas dans la formule de base).
 
-Entrée : data/processed/student_2_preprocessed.jsonl (colonnes tokens, theme, split, status)
-Sortie : data/processed/tfidf/ : vocabulary.json, idf.json, X_train.npy, X_test.npy, documents.json
+Entrée : data/processed/student_2_preprocessed.jsonl
+Sortie : data/processed/tfidf/
 """
 import json
 import math
@@ -21,25 +20,17 @@ from collections import Counter
 
 import numpy as np
 
-# ---------------------------------------------------------------------
-# Paramètres (à modifier ici)
-# ---------------------------------------------------------------------
+# paramètres
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "data/processed/tfidf"
-MIN_DF = 2        # on garde les mots présents dans au moins 2 documents du train
-MAX_DF = 0.9      # ... et dans au plus 90 % des documents du train (IDF toujours > 0)
-TOP_K = 15        # nombre de termes affichés par thème
+MIN_DF = 2        # mots présents dans au moins 2 documents du train
+MAX_DF = 0.9      # ... et dans au plus 90 % des documents (l'IDF reste positif)
+TOP_K = 15        # termes affichés par thème
 EXEMPLE = True    # affiche un petit exemple calculé à la main
-NORMALISER = True   # divise chaque vecteur TF-IDF par sa norme ||A|| (celle du cosinus).
-                    # Étape ajoutée à la formule TF-IDF de base : sans elle, SVM et régression logistique
-                    # classent mal (voir README). Mettre False pour avoir le TF-IDF de base seul.
+NORMALISER = True   # divise chaque vecteur par sa norme (voir README) ; False = TF-IDF de base seul
 
 
-# ---------------------------------------------------------------------
-# 1) Chargement
-# ---------------------------------------------------------------------
 def charger_corpus(path):
-    """Lit le fichier .jsonl et garde les documents au statut 'ok'."""
     docs = []
     with open(path, "r", encoding="utf-8") as file:
         for line in file:
@@ -51,17 +42,13 @@ def charger_corpus(path):
 
 
 def separer_train_test(docs):
-    """Utilise la colonne `split` créée au prétraitement."""
     train = [d for d in docs if d["split"] == "train"]
     test = [d for d in docs if d["split"] == "test"]
     return train, test
 
 
-# ---------------------------------------------------------------------
-# 2) Vocabulaire, TF, IDF
-# ---------------------------------------------------------------------
+# vocabulaire, TF, IDF
 def doc_frequency(corpus):
-    """Pour chaque mot : nombre de documents qui le contiennent (n(t))."""
     df = Counter()
     for doc in corpus:
         for mot in set(doc):
@@ -70,7 +57,7 @@ def doc_frequency(corpus):
 
 
 def construire_vocabulaire(corpus, min_df=MIN_DF, max_df=MAX_DF):
-    """Dictionnaire mot -> index, par ordre alphabétique. Retourne aussi df."""
+    # dictionnaire mot -> index, par ordre alphabétique
     df = doc_frequency(corpus)
     N = len(corpus)
     mots = [m for m in df if df[m] >= min_df and df[m] <= max_df * N]
@@ -79,19 +66,16 @@ def construire_vocabulaire(corpus, min_df=MIN_DF, max_df=MAX_DF):
 
 
 def calcul_tf(doc):
-    """TF(t, d) = n(t,d) / n(d) pour chaque mot du document."""
     compte = Counter(doc)
     nd = len(doc)
     return {mot: n / nd for mot, n in compte.items()}
 
 
 def calcul_idf(vocabulaire, df, N):
-    """IDF(t) = log(N / (n(t) + 1))."""
     return {mot: math.log(N / (df[mot] + 1)) for mot in vocabulaire}
 
 
 def tfidf_vecteur(doc, vocabulaire, idf):
-    """Vecteur TF-IDF d'un document (liste de la taille du vocabulaire)."""
     tf = calcul_tf(doc)
     vecteur = [0.0] * len(vocabulaire)
     for mot, valeur in tf.items():
@@ -101,12 +85,11 @@ def tfidf_vecteur(doc, vocabulaire, idf):
 
 
 def tfidf_corpus(corpus, vocabulaire, idf):
-    """Matrice TF-IDF : une ligne par document."""
     return [tfidf_vecteur(doc, vocabulaire, idf) for doc in corpus]
 
 
 def normaliser_vecteur(vecteur):
-    """Divise le vecteur par sa norme ||A|| = racine(somme des Ai^2) (comme dans le cosinus)."""
+    # ||A|| = racine(somme des Ai^2)
     norme = math.sqrt(sum(a * a for a in vecteur))
     if norme == 0:
         return vecteur
@@ -114,7 +97,7 @@ def normaliser_vecteur(vecteur):
 
 
 def vectoriser(tokens_train, tokens_test):
-    """Vocabulaire et IDF appris sur le train seulement. Retourne X_train, X_test, vocabulaire, idf."""
+    # vocabulaire et IDF calculés sur le train seulement
     vocabulaire, df = construire_vocabulaire(tokens_train)
     idf = calcul_idf(vocabulaire, df, len(tokens_train))
     X_train = tfidf_corpus(tokens_train, vocabulaire, idf)
@@ -125,9 +108,7 @@ def vectoriser(tokens_train, tokens_test):
     return X_train, X_test, vocabulaire, idf
 
 
-# ---------------------------------------------------------------------
-# 3) Similarité cosinus
-# ---------------------------------------------------------------------
+# similarité cosinus
 def similarite_cosinus(vecteur1, vecteur2):
     produit = sum(a * b for a, b in zip(vecteur1, vecteur2))
     norme1 = math.sqrt(sum(a * a for a in vecteur1))
@@ -137,11 +118,8 @@ def similarite_cosinus(vecteur1, vecteur2):
     return produit / (norme1 * norme2)
 
 
-# ---------------------------------------------------------------------
-# 4) Termes les plus représentatifs d'un thème (contrôle visuel)
-# ---------------------------------------------------------------------
+# termes les plus représentatifs de chaque thème
 def termes_par_theme(X, themes, vocabulaire, k=TOP_K):
-    """Les k mots au plus fort TF-IDF moyen pour chaque thème (calculé sur le train)."""
     mots = sorted(vocabulaire, key=vocabulaire.get)
     resultat = {}
     for theme in sorted(set(themes)):
@@ -152,9 +130,7 @@ def termes_par_theme(X, themes, vocabulaire, k=TOP_K):
     return resultat
 
 
-# ---------------------------------------------------------------------
-# 5) Petit exemple à la main
-# ---------------------------------------------------------------------
+# petit exemple
 def exemple():
     corpus = [["كتاب", "تاريخ", "مصر"], ["كتاب", "فلسفة", "عقل", "عقل"],
               ["تاريخ", "مصر", "نيل"], ["فلسفة", "عقل", "منطق"]]
@@ -170,9 +146,6 @@ def exemple():
     print("cosinus(doc 0, doc 1) =", round(similarite_cosinus(X[0], X[1]), 4))
 
 
-# ---------------------------------------------------------------------
-# Programme principal
-# ---------------------------------------------------------------------
 def main():
     docs = charger_corpus(INPUT)
     train, test = separer_train_test(docs)

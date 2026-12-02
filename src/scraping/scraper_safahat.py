@@ -1,17 +1,7 @@
-#!/usr/bin/env python3
 """
-scraper_safahat.py : collecte de livres arabes depuis safahat.org (Étudiant 2).
-
-Sortie : data/raw/student_2_books.jsonl (1 livre / ligne, écrit au fur et à mesure)
-         Les textes ne sont PAS versionnés (voir data/README.md) : on les reconstruit avec ce script.
-
-Usage :
-  python -m src.scraping.scraper_safahat --inspect URL          # aide à trouver les sélecteurs
-  python -m src.scraping.scraper_safahat --limit 3              # test : 3 livres par thème
-  python -m src.scraping.scraper_safahat --limit 25 --contact ton.email@univ             # collecte complète
-Relancer la même commande = reprise (les URL déjà sauvegardées sont sautées).
-
-Dépendances : requests, beautifulsoup4  (lxml optionnel)
+Collecte des livres de safahat.org (histoire et philosophie).
+Écrit data/raw/student_2_books.jsonl, un livre par ligne.
+Si le script s'arrête, on relance la même commande et il reprend.
 """
 import argparse
 import json
@@ -29,33 +19,29 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-# =====================================================================
-# CONFIGURATION : À REMPLIR À PARTIR DU HTML RÉEL (aucune valeur inventée)
-# =====================================================================
+# configuration
 BASE_URL = "https://www.safahat.org"
 STUDENT_ID = "student_2"
 
-# Thèmes (URL = <link rel="canonical"> des pages enregistrées)
+# thèmes et URL de leurs pages
 THEMES = {
     "histoire": "https://www.safahat.org/books/categories/history/",
     "philosophie": "https://www.safahat.org/books/categories/philosophy/",
 }
 
-# Pagination (vérifiée sur themeHistoire.html) : page 1 = URL du thème,
-# page n = URL du thème + "n/"  (ex. .../categories/history/2/). 20 livres / page.
+# page 1 = URL du thème, page n = URL du thème + "n/" (20 livres par page)
 PAGE_URL = "{theme_url}{n}/"
 
-# Sélecteurs CSS : tous vérifiés sur les 4 HTML fournis, SAUF "chapter_text".
+# sélecteurs CSS
 SELECTORS = {
-    "book_links": "li.bookCover > a[href]",            # page thème (20 par page) [OK]
-    "title": "article.book div.details > h2",           # page livre [OK]
-    "author": "article.book div.details div.author a",  # page livre [OK]
-    "description": "article.book div.details div.content p",  # résumé éditeur [OK]
-    "chapter_links": "div.bookIndex ul.list a[href]",   # sommaire -> pages chapitres [OK]
-    # Pages chapitres /books/<id>/<n>/ : vérifié dans le navigateur sur 3 chapitres
-    # (histoire 1 et 0.1, philosophie 1) : un seul <article class="chapterContent">.
+    "book_links": "li.bookCover > a[href]",            # page du thème
+    "title": "article.book div.details > h2",           # page du livre
+    "author": "article.book div.details div.author a",  # page du livre
+    "description": "article.book div.details div.content p",  # résumé de l'éditeur
+    "chapter_links": "div.bookIndex ul.list a[href]",   # sommaire -> pages des chapitres
+    # une page de chapitre contient un seul article.chapterContent
     "chapter_text": "article.chapterContent",
-    # Éléments à retirer du texte : notes de bas de page, appels de note, titre "هوامش"
+    # à enlever du texte (notes de bas de page)
     "chapter_noise": "div.footnote, sup, h2.drafts",
 }
 REQUIRED_SELECTORS = ("book_links", "title", "chapter_links", "chapter_text")
@@ -65,17 +51,15 @@ JSONL_PATH = OUT_DIR / "student_2_books.jsonl"
 
 TIMEOUT = (10, 30)            # (connexion, lecture) en secondes
 DELAY_RANGE = (1.5, 3.5)      # pause aléatoire entre deux requêtes
-MAX_THEME_PAGES = 50          # garde-fou contre une pagination infinie
-MAX_TEXT_PAGES = 200          # idem pour un livre paginé
-MIN_TEXT_CHARS = 500          # en dessous : texte suspect, on le signale
+MAX_THEME_PAGES = 50          # limite de pages
+MAX_TEXT_PAGES = 200
+MIN_TEXT_CHARS = 500          # texte trop court = suspect
 USER_AGENT = "Mozilla/5.0 (compatible; USTHB-M2-HPC-NLP-student-project)"   # complété par --contact
 
 log = logging.getLogger("safahat")
 
 
-# ---------------------------------------------------------------------
-# Réseau
-# ---------------------------------------------------------------------
+# réseau
 def make_session():
     s = requests.Session()
     s.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ar,fr;q=0.8,en;q=0.5"})
@@ -91,7 +75,7 @@ def polite_sleep():
 
 
 def fetch_html(session, url):
-    """GET + pause. Retourne un BeautifulSoup, ou None en cas d'échec (jamais d'exception)."""
+    # renvoie None si la page n'a pas pu être récupérée
     try:
         r = session.get(url, timeout=TIMEOUT)
         r.raise_for_status()
@@ -127,11 +111,8 @@ def robots_allows(url):
         return True
 
 
-# ---------------------------------------------------------------------
-# Extraction
-# ---------------------------------------------------------------------
+# extraction
 def get_book_links(session, theme_url, max_books):
-    """Parcourt les pages d'un thème (URL + n/) et renvoie jusqu'à max_books URL de livres uniques."""
     links, seen = [], set()
     for n in range(1, MAX_THEME_PAGES + 1):
         url = theme_url if n == 1 else PAGE_URL.format(theme_url=theme_url, n=n)
@@ -148,7 +129,7 @@ def get_book_links(session, theme_url, max_books):
                 if len(links) >= max_books:
                     return links
         log.info("  page thème %d : +%d (cumul %d)", n, new, len(links))
-        if new == 0:      # page vide ou hors limites : fin de pagination
+        if new == 0:      # plus de nouveaux livres : fin de la pagination
             break
     return links
 
@@ -161,7 +142,6 @@ def _text_of(soup, selector):
 
 
 def parse_book(session, url, theme):
-    """Page livre (métadonnées + sommaire) puis une requête par chapitre. None si échec."""
     soup = fetch_html(session, url)
     if soup is None:
         return None
@@ -204,11 +184,9 @@ def parse_book(session, url, theme):
     }
 
 
-# ---------------------------------------------------------------------
-# Sauvegarde / reprise
-# ---------------------------------------------------------------------
+# sauvegarde
 def load_done():
-    """URL déjà collectées + compteur par thème (pour reprendre sans doublons)."""
+    # urls déjà collectées et nombre de livres par thème (pour reprendre)
     done, per_theme = set(), {}
     if JSONL_PATH.exists():
         with JSONL_PATH.open(encoding="utf-8") as f:
@@ -229,9 +207,6 @@ def save_book(rec):
         f.flush()
 
 
-# ---------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------
 def check_config():
     problems = []
     if len(THEMES) < 2:
@@ -257,7 +232,7 @@ def run(limit):
             log.info("[%s] déjà complet (%d).", theme, limit)
             continue
         log.info("[%s] recherche des liens (%s)", theme, theme_url)
-        # marge x2 : certains livres échoueront ou seront déjà faits
+        # on prend plus de liens que nécessaire, au cas où certains échouent
         candidates = [u for u in get_book_links(session, theme_url, limit * 2 + len(done)) if u not in done]
         got = 0
         for url in candidates:
@@ -275,7 +250,7 @@ def run(limit):
 
 
 def inspect(url):
-    """Aide à trouver les sélecteurs : affiche la structure, SANS rien supposer."""
+    # affiche la structure d'une page pour retrouver les sélecteurs
     soup = fetch_html(make_session(), url)
     if soup is None:
         sys.exit("Page inaccessible.")

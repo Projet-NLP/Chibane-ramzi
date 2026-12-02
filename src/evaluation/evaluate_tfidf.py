@@ -1,17 +1,11 @@
 """
-evaluate_tfidf.py : entraînement et évaluation des 5 classifieurs de Sabri et al. (2022)
-sur la représentation TF-IDF faite à la main.
+Entraînement et évaluation des 5 classifieurs sur le TF-IDF.
+Les classifieurs viennent de scikit-learn, le reste (métriques, graphiques) est écrit à la main.
 
-Les classifieurs viennent de scikit-learn. Le reste est écrit à la main :
-TF-IDF (vectorize_tfidf.py), matrice de confusion, précision, rappel, F1, moyennes, graphiques.
+A. train / test (colonne split du prétraitement)
+B. validation croisée à 5 plis, par livre (le TF-IDF est recalculé dans chaque pli)
 
-Deux évaluations :
-  A. train / test : colonne `split` du prétraitement (80 % / 20 % des livres de chaque thème)
-  B. validation croisée simple : 5 plis par livre, thèmes répartis régulièrement.
-     Le TF-IDF est recalculé dans chaque pli, avec les livres d'entraînement seulement.
-
-Entrée : data/processed/student_2_preprocessed.jsonl
-Sortie : results/tables/ et results/figures/ (fichiers student_2_tfidf_*)
+Résultats dans results/tables/ et results/figures/
 """
 import csv
 import json
@@ -33,9 +27,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 from src.vectorization.vectorize_tfidf import charger_corpus, separer_train_test, vectoriser
 
-# ---------------------------------------------------------------------
-# Paramètres (à modifier ici)
-# ---------------------------------------------------------------------
+# paramètres
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "results"
 SEED = 42
@@ -45,9 +37,7 @@ STUDENT_ID = "student_2"
 REPRESENTATION = "tfidf"
 
 
-# ---------------------------------------------------------------------
-# 1) Les 5 classifieurs de l'article (scikit-learn)
-# ---------------------------------------------------------------------
+# les 5 classifieurs de l'article
 def creer_modeles():
     return {
         "SVM": LinearSVC(C=1.0, max_iter=10000, random_state=SEED),
@@ -58,17 +48,14 @@ def creer_modeles():
     }
 
 
-# ---------------------------------------------------------------------
-# 2) Métriques écrites à la main
-# ---------------------------------------------------------------------
+# métriques
 def matrice_confusion(y_vrai, y_pred, labels):
-    """Lignes = thème réel, colonnes = thème prédit."""
+    # lignes = thème réel, colonnes = thème prédit
     compte = Counter(zip(y_vrai, y_pred))
     return [[compte[(reel, predit)] for predit in labels] for reel in labels]
 
 
 def calculer_metriques(y_vrai, y_pred, labels):
-    """Accuracy, puis précision, rappel et F1 en moyenne macro et weighted."""
     n = len(y_vrai)
     accuracy = sum(1 for a, b in zip(y_vrai, y_pred) if a == b) / n
     precisions, rappels, f1s, supports = [], [], [], []
@@ -108,11 +95,8 @@ METRIQUES = ["accuracy", "precision_macro", "recall_macro", "f1_macro",
              "precision_weighted", "recall_weighted", "f1_weighted"]
 
 
-# ---------------------------------------------------------------------
-# 3) Entraînement et test des 5 modèles sur un train / test donné
-# ---------------------------------------------------------------------
+# entraînement et test
 def entrainer_et_tester(train, test, labels):
-    """TF-IDF sur le train, puis les 5 modèles. Retourne les résultats, les prédictions, le vocabulaire et les modèles."""
     X_train, X_test, vocabulaire, idf = vectoriser([d["tokens"] for d in train], [d["tokens"] for d in test])
     y_train = [d["theme"] for d in train]
     y_test = [d["theme"] for d in test]
@@ -141,7 +125,6 @@ def entrainer_et_tester(train, test, labels):
 
 
 def termes_svm(modele, vocabulaire, k=20):
-    """Mots les plus utilisés par le SVM pour chaque thème (contrôle visuel)."""
     mots = sorted(vocabulaire, key=vocabulaire.get)
     coef = modele.coef_[0]          # positif -> classes_[1], négatif -> classes_[0]
     ordre = sorted(range(len(mots)), key=lambda j: coef[j])
@@ -149,11 +132,9 @@ def termes_svm(modele, vocabulaire, k=20):
             modele.classes_[1]: [mots[j] for j in ordre[::-1][:k]]}
 
 
-# ---------------------------------------------------------------------
-# 4) Validation croisée simple (par livre, thèmes répartis régulièrement)
-# ---------------------------------------------------------------------
+# validation croisée
 def faire_plis(docs, n_plis):
-    """Répartit les livres de chaque thème, après mélange, dans n_plis groupes."""
+    # les livres de chaque thème sont mélangés puis répartis entre les plis
     hasard = random.Random(SEED)
     plis = [[] for _ in range(n_plis)]
     for theme in sorted({d["theme"] for d in docs}):
@@ -192,11 +173,8 @@ def validation_croisee(docs, labels):
     return lignes, resume, matrices
 
 
-# ---------------------------------------------------------------------
-# 5) Graphiques (matplotlib)
-# ---------------------------------------------------------------------
+# graphiques
 def graphique_metriques(noms_modeles, valeurs, erreurs, titre, fichier):
-    """Barres groupées : accuracy, précision, rappel, F1 (macro) pour chaque modèle."""
     plt.figure(figsize=(11, 5))
     largeur = 0.2
     for i, (nom_metrique, v) in enumerate(valeurs.items()):
@@ -213,7 +191,6 @@ def graphique_metriques(noms_modeles, valeurs, erreurs, titre, fichier):
 
 
 def graphique_confusions(matrices, labels, fichier):
-    """Une matrice de confusion par modèle (lignes = thème réel, colonnes = thème prédit)."""
     plt.figure(figsize=(12, 7))
     for i, (nom, matrice) in enumerate(matrices.items()):
         plt.subplot(2, 3, i + 1)
@@ -239,9 +216,7 @@ def metriques_pour_graphique(lignes, suffixe=""):
     return {nom: [l[cle + suffixe] for l in lignes] for nom, cle in noms.items()}
 
 
-# ---------------------------------------------------------------------
-# 6) Écriture des fichiers
-# ---------------------------------------------------------------------
+# écriture des fichiers
 def ecrire_csv(fichier, lignes, colonnes):
     with open(fichier, "w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
@@ -250,9 +225,6 @@ def ecrire_csv(fichier, lignes, colonnes):
             writer.writerow([round(ligne[c], 4) if isinstance(ligne[c], float) else ligne[c] for c in colonnes])
 
 
-# ---------------------------------------------------------------------
-# Programme principal
-# ---------------------------------------------------------------------
 def main():
     random.seed(SEED)
     np.random.seed(SEED)
@@ -266,7 +238,7 @@ def main():
     table = lambda nom: os.path.join(OUT_DIR, "tables", f"{STUDENT_ID}_{REPRESENTATION}_{nom}")
     figure = lambda nom: os.path.join(OUT_DIR, "figures", f"{STUDENT_ID}_{REPRESENTATION}_{nom}")
 
-    # ---------------- A. train / test ----------------
+    # A. train / test
     print("\n=== A. Train / test ===")
     resultats, predictions, vocabulaire, modeles = entrainer_et_tester(train, test, labels)
     noms_modeles = [r["model"] for r in resultats]
@@ -287,7 +259,7 @@ def main():
                         figure("comparison_metrics.png"))
     graphique_confusions({r["model"]: r["confusion"] for r in resultats}, labels, figure("confusion_matrices.png"))
 
-    # ---------------- B. validation croisée ----------------
+    # B. validation croisée
     if VALIDATION_CROISEE:
         print(f"\n=== B. Validation croisée ({N_PLIS} plis) ===")
         lignes, resume, matrices = validation_croisee(docs, labels)
