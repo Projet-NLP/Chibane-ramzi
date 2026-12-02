@@ -1,14 +1,14 @@
 """
 vectorize_tfidf.py : représentation TF-IDF écrite à la main.
 
-Formules du TP7 :
+Formules :
     TF(t, d)     = n(t,d) / n(d)          n(t,d) : occurrences de t dans d ; n(d) : nombre de termes de d
     IDF(t)       = log( N / (n(t) + 1) )  N : nombre de documents ; n(t) : nombre de documents contenant t
     TF-IDF(t, d) = TF(t, d) * IDF(t)
     cosinus(A, B) = (A . B) / (||A|| * ||B||)
-Option NORMALISER : chaque vecteur TF-IDF est divisé par sa norme ||A|| (pas dans la formule du TP7).
+Option NORMALISER : chaque vecteur TF-IDF est divisé par sa norme ||A|| (pas dans la formule TF-IDF de base).
 
-Le vocabulaire et l'IDF sont calculés sur le TRAIN uniquement (TP6 : on ne teste pas sur les données
+Le vocabulaire et l'IDF sont calculés sur le TRAIN uniquement (on ne teste pas sur les données
 d'entraînement). Le test utilise le vocabulaire et l'IDF du train ; les mots inconnus sont ignorés.
 
 Entrée : data/processed/student_2_preprocessed.jsonl (colonnes tokens, theme, split, status)
@@ -29,10 +29,10 @@ OUT_DIR = "data/processed/tfidf"
 MIN_DF = 2        # on garde les mots présents dans au moins 2 documents du train
 MAX_DF = 0.9      # ... et dans au plus 90 % des documents du train (IDF toujours > 0)
 TOP_K = 15        # nombre de termes affichés par thème
-EXEMPLE = True    # affiche un petit exemple calculé à la main (comme au TP7)
-NORMALISER = True   # divise chaque vecteur TF-IDF par sa norme ||A|| (celle du cosinus du TP7).
-                    # Étape ajoutée à la formule du TP7 : sans elle, SVM et régression logistique
-                    # classent mal (voir README). Mettre False pour avoir le TF-IDF du TP7 seul.
+EXEMPLE = True    # affiche un petit exemple calculé à la main
+NORMALISER = True   # divise chaque vecteur TF-IDF par sa norme ||A|| (celle du cosinus).
+                    # Étape ajoutée à la formule TF-IDF de base : sans elle, SVM et régression logistique
+                    # classent mal (voir README). Mettre False pour avoir le TF-IDF de base seul.
 
 
 # ---------------------------------------------------------------------
@@ -58,7 +58,7 @@ def separer_train_test(docs):
 
 
 # ---------------------------------------------------------------------
-# 2) Vocabulaire, TF, IDF (TP7)
+# 2) Vocabulaire, TF, IDF
 # ---------------------------------------------------------------------
 def doc_frequency(corpus):
     """Pour chaque mot : nombre de documents qui le contiennent (n(t))."""
@@ -106,7 +106,7 @@ def tfidf_corpus(corpus, vocabulaire, idf):
 
 
 def normaliser_vecteur(vecteur):
-    """Divise le vecteur par sa norme ||A|| = racine(somme des Ai^2) (comme dans le cosinus du TP7)."""
+    """Divise le vecteur par sa norme ||A|| = racine(somme des Ai^2) (comme dans le cosinus)."""
     norme = math.sqrt(sum(a * a for a in vecteur))
     if norme == 0:
         return vecteur
@@ -126,7 +126,7 @@ def vectoriser(tokens_train, tokens_test):
 
 
 # ---------------------------------------------------------------------
-# 3) Similarité cosinus (TP7)
+# 3) Similarité cosinus
 # ---------------------------------------------------------------------
 def similarite_cosinus(vecteur1, vecteur2):
     produit = sum(a * b for a, b in zip(vecteur1, vecteur2))
@@ -153,7 +153,7 @@ def termes_par_theme(X, themes, vocabulaire, k=TOP_K):
 
 
 # ---------------------------------------------------------------------
-# 5) Petit exemple à la main (comme au TP7)
+# 5) Petit exemple à la main
 # ---------------------------------------------------------------------
 def exemple():
     corpus = [["كتاب", "تاريخ", "مصر"], ["كتاب", "فلسفة", "عقل", "عقل"],

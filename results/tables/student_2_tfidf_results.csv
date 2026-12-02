@@ -1,6 +1,6 @@
 representation,model,accuracy,precision_macro,recall_macro,f1_macro,precision_weighted,recall_weighted,f1_weighted,train_time_s,predict_time_s,n_train,n_test,n_features,seed,student_id
-tfidf,SVM,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0243,0.0075,40,10,11481,42,student_2
-tfidf,Decision Tree,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0446,0.007,40,10,11481,42,student_2
-tfidf,Random Forest,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.291,0.0167,40,10,11481,42,student_2
-tfidf,KNN,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0244,0.0127,40,10,11481,42,student_2
-tfidf,Logistic Regression,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0306,0.009,40,10,11481,42,student_2
+tfidf,SVM,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0308,0.0086,40,10,11481,42,student_2
+tfidf,Decision Tree,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0483,0.0078,40,10,11481,42,student_2
+tfidf,Random Forest,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.2976,0.0167,40,10,11481,42,student_2
+tfidf,KNN,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0225,0.0139,40,10,11481,42,student_2
+tfidf,Logistic Regression,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0302,0.0085,40,10,11481,42,student_2

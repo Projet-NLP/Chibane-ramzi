@@ -193,7 +193,7 @@ def validation_croisee(docs, labels):
 
 
 # ---------------------------------------------------------------------
-# 5) Graphiques (matplotlib, comme au TP3)
+# 5) Graphiques (matplotlib)
 # ---------------------------------------------------------------------
 def graphique_metriques(noms_modeles, valeurs, erreurs, titre, fichier):
     """Barres groupées : accuracy, précision, rappel, F1 (macro) pour chaque modèle."""

@@ -1,11 +1,6 @@
 """
 preprocess_arabic.py : prétraitement des textes arabes.
 
-Méthodes des TP :
-  TP1 : re.sub pour le nettoyage
-  TP2 : RegexpTokenizer, stopwords NLTK (liste en compréhension), stemming
-  TP6 : découpage train/test par tranches de liste
-
 Entrée : data/raw/student_2_books.jsonl
 Sortie : data/processed/student_2_preprocessed.jsonl (1 livre par ligne), avec les champs d'origine
          (sans le texte brut) + text_clean, tokens, n_tokens, status, split
@@ -54,7 +49,7 @@ BASE_STOPWORDS = """
 
 
 # ---------------------------------------------------------------------
-# 1) Nettoyage du texte (re.sub, comme au TP1)
+# 1) Nettoyage du texte (re.sub)
 # ---------------------------------------------------------------------
 def nettoyer_texte(text):
     """Normalise le texte arabe. Le texte est ensuite découpé en tokens avec RegexpTokenizer."""
@@ -71,7 +66,7 @@ def nettoyer_texte(text):
     return text
 
 
-# Tokenisation : on ne garde que les lettres arabes (TP2, nltk.RegexpTokenizer)
+# Tokenisation : on ne garde que les lettres arabes (nltk.RegexpTokenizer)
 tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
 
 
@@ -90,7 +85,7 @@ isri = nltk.stem.ISRIStemmer()
 
 
 # ---------------------------------------------------------------------
-# 2) Prétraitement d'un document (même idée que preprocess(doc) du TP7)
+# 2) Prétraitement d'un document
 # ---------------------------------------------------------------------
 def preprocess(doc):
     """Texte brut -> liste de tokens."""
@@ -104,7 +99,7 @@ def preprocess(doc):
 
 
 # ---------------------------------------------------------------------
-# 3) Découpage train/test par livre et par thème (tranches de liste, TP6)
+# 3) Découpage train/test par livre et par thème (tranches de liste)
 # ---------------------------------------------------------------------
 def decouper_train_test(livres):
     """Retourne {id_livre: "train" ou "test"}. 20 % de chaque thème en test (au moins 1)."""

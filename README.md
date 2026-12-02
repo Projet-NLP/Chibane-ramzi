@@ -1,6 +1,6 @@
 # Classification thématique de livres arabes (Étudiant 2)
 
-Ma partie du mini-projet de NLP (M2 HPC) : collecter des livres de [safahat.org](https://www.safahat.org) sur deux thèmes (histoire et philosophie), les représenter avec TF-IDF (écrit à la main, formules du TP7) et comparer les 5 classifieurs de l'article de Sabri et al. (2022).
+Ma partie du mini-projet de NLP (M2 HPC) : collecter des livres de [safahat.org](https://www.safahat.org) sur deux thèmes (histoire et philosophie), les représenter avec TF-IDF (écrit à la main) et comparer les 5 classifieurs de l'article de Sabri et al. (2022).
 
 ## Organisation du dépôt
 
@@ -90,13 +90,13 @@ Soit environ 3,8 millions de mots (texte brut) et 35 auteurs différents. Pour c
 
 ## Méthode
 
-Le code suit les méthodes vues en TP : `re.sub` (TP1), `RegexpTokenizer`, stopwords et stemming de NLTK (TP2), découpage train/test par tranches de liste (TP6), TF-IDF et cosinus écrits à la main (TP7). Seuls les 5 classifieurs viennent de scikit-learn.
+Le nettoyage, le TF-IDF, le cosinus et les métriques sont écrits à la main. NLTK sert pour le tokenizer, les stopwords et le stemming, et scikit-learn uniquement pour les 5 classifieurs.
 
 **Prétraitement.** On supprime les diacritiques et le tatweel, on unifie les formes de alef (`أ إ آ ٱ` → `ا`) et `ى` → `ي`. Les tokens sont les suites de lettres arabes (`RegexpTokenizer`), ce qui retire chiffres, ponctuation et mots latins. On retire les tokens d'une seule lettre, puis les stopwords (notre liste d'environ 180 mots plus `stopwords.words('arabic')` de NLTK), puis on applique le `ISRIStemmer` de NLTK. `ة` → `ه` et `ؤ ئ` → `و ي` existent en option mais ne sont pas activés.
 
 **Découpage.** 80 % / 20 % par livre, stratifié par thème, graine 42 : 40 livres pour l'entraînement, 10 pour le test. Il est fait avant la vectorisation.
 
-**TF-IDF** (formules du TP7) :
+**TF-IDF** (écrit à la main) :
 
 * `TF(t, d) = n(t,d) / n(d)`
 * `IDF(t) = log(N / (n(t) + 1))`
@@ -104,7 +104,7 @@ Le code suit les méthodes vues en TP : `re.sub` (TP1), `RegexpTokenizer`, stopw
 
 où `n(t,d)` est le nombre d'occurrences de `t` dans `d`, `n(d)` le nombre de mots de `d`, `N` le nombre de documents et `n(t)` le nombre de documents qui contiennent `t`. Le vocabulaire (par ordre alphabétique) et l'IDF sont calculés sur le train seulement. On garde les mots présents dans au moins 2 documents (`MIN_DF = 2`) et dans au plus 90 % d'entre eux (`MAX_DF = 0.9`), ce qui garde l'IDF positif. Le test utilise le vocabulaire et l'IDF du train ; ses mots inconnus sont ignorés.
 
-Ensuite chaque vecteur est divisé par sa norme `||A||` (`NORMALISER = True`). Cette étape ne fait pas partie de la formule TF-IDF du TP7 : on l'a ajoutée parce que sans elle SVM et régression logistique classent mal (voir plus bas).
+Ensuite chaque vecteur est divisé par sa norme `||A||` (`NORMALISER = True`). Cette étape ne fait pas partie de la formule TF-IDF de base ci-dessus : on l'a ajoutée parce que sans elle SVM et régression logistique classent mal (voir plus bas).
 
 **Classifieurs** (scikit-learn, `random_state = 42`) :
 
@@ -145,7 +145,7 @@ Obtenus avec `NORMALISER = True`, stemming ISRI, Python 3.12 et scikit-learn 1.6
 * Les termes les plus importants du SVM sont surtout des mots de thème, mais le stemming les déforme (par exemple `كنط`, `دولوز`, `رسطو` pour la philosophie ; `مصر`, `طهطاو`, `كومو` pour l'histoire). Ils sont dans `results/tables/student_2_tfidf_top_terms_svm.json`.
 * Les temps dépendent de la machine : ceux des tableaux sont indicatifs.
 
-**Pourquoi `NORMALISER = True`.** La formule du TP7 ne normalise pas les vecteurs et ses valeurs sont très petites. Avec `NORMALISER = False` (TF-IDF du TP7 seul), SVM et régression logistique donnent 0,62 en validation croisée et 0,60 sur le test, alors que l'arbre et la forêt donnent 0,94 en validation croisée et 1,00 sur le test, et KNN 0,90 et 1,00. Sur le test, ces deux modèles répondent presque toujours « philosophie ». Avec les vecteurs divisés par leur norme, ils passent à 0,94 en validation croisée.
+**Pourquoi `NORMALISER = True`.** La formule TF-IDF ci-dessus ne normalise pas les vecteurs et ses valeurs sont très petites. Avec `NORMALISER = False` (TF-IDF de base seul), SVM et régression logistique donnent 0,62 en validation croisée et 0,60 sur le test, alors que l'arbre et la forêt donnent 0,94 en validation croisée et 1,00 sur le test, et KNN 0,90 et 1,00. Sur le test, ces deux modèles répondent presque toujours « philosophie ». Avec les vecteurs divisés par leur norme, ils passent à 0,94 en validation croisée.
 
 ## Limites
 
@@ -153,7 +153,7 @@ Obtenus avec `NORMALISER = True`, stemming ISRI, Python 3.12 et scikit-learn 1.6
 * Un livre = un seul document : peu d'exemples d'entraînement (40).
 * Plusieurs livres ont le même auteur, donc des livres de test peuvent avoir un auteur déjà présent dans le train (à vérifier avec `data/metadata/student_2_books.csv`). Cela peut aider les modèles.
 * Le `ISRIStemmer` cherche des racines : il peut réunir des mots de sens différents et déformer les noms propres (par exemple `كانط` devient `كنط`). On peut le désactiver avec `UTILISER_STEMMING = False` dans `preprocess_arabic.py` ; nous n'avons pas comparé les résultats sans stemming.
-* La normalisation Unicode (NFKC) n'est pas faite, car elle ne fait pas partie des TP. Environ 1 700 caractères de formes de présentation arabes (par exemple `ﺑ`) du corpus ne sont donc pas reconnus comme lettres.
+* La normalisation Unicode (NFKC) n'est pas faite (nous n'avons pas utilisé `unicodedata`). Environ 1 700 caractères de formes de présentation arabes (par exemple `ﺑ`) du corpus ne sont donc pas reconnus comme lettres.
 
 ## Où on en est
 
