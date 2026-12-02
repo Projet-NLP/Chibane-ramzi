@@ -1,6 +1,6 @@
 # Classification thématique de livres arabes (Étudiant 2)
 
-Ma partie du mini-projet de NLP (M2 HPC) : collecter des livres de [safahat.org](https://www.safahat.org) sur deux thèmes (histoire et philosophie), les représenter avec TF-IDF (écrit à la main) et comparer les 5 classifieurs de l'article de Sabri et al. (2022).
+Ma partie du mini-projet de NLP (M2 HPC) : collecter des livres de [safahat.org](https://www.safahat.org) sur deux thèmes (histoire et philosophie), les représenter avec TF-IDF et comparer les 5 classifieurs de l'article de Sabri et al. (2022).
 
 ## Organisation du dépôt
 
