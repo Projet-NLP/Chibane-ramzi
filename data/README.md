@@ -1,40 +1,39 @@
 # Données
 
-| Chemin | Contenu | Sur GitHub |
+| Fichier | Contenu | GitHub |
 |---|---|---|
-| `metadata/student_2_books.csv` | liste des 50 livres (25 histoire, 25 philosophie) | oui |
-| `raw/student_2_books.jsonl` | livres collectés, avec le texte complet | non |
-| `processed/student_2_preprocessed.jsonl` | tokens, texte nettoyé, colonne `split` (train/test) | non |
-| `processed/tfidf/` | matrices TF-IDF, vocabulaire, IDF | non |
+| `metadata/student_2_books.csv` | Liste des 50 livres | Oui |
+| `raw/student_2_books.jsonl` | Textes complets | Non |
+| `processed/student_2_preprocessed.jsonl` | Textes nettoyés, tokens, train/test | Non |
+| `processed/tfidf/` | Matrices TF-IDF, vocabulaire, IDF | Non |
 
-## Pourquoi les textes ne sont pas sur GitHub
+## Pourquoi les textes ne sont pas sur GitHub ?
 
-Les livres viennent de [safahat.org](https://www.safahat.org) (Fondation Hindawi). D'après leur [FAQ](https://www.safahat.org/faqs/), ils sont gratuits pour un usage personnel et il est interdit de les vendre ou de les republier. On met donc seulement la liste des livres et le code pour les récupérer. `raw/` et `processed/` sont dans le `.gitignore`.
+Les livres viennent de [Safahat](https://www.safahat.org). Ils sont gratuits pour un usage personnel, mais leur republication est interdite.
 
-Pour le rendu, il faudra voir avec l'enseignant comment lui donner le corpus.
+Seuls la liste des livres et le code sont partagés. Les dossiers `raw/` et `processed/` sont ignorés par Git.
 
-## Colonnes de `student_2_books.csv`
+Pour le rendu, voir avec l'enseignant comment fournir le corpus.
+
+## Colonnes du CSV
 
 | Colonne | Description |
 |---|---|
-| `id` | id du livre sur Safahat (fin de l'URL) |
-| `title` | titre |
-| `author` | auteur |
-| `theme` | `histoire` ou `philosophie` (catégorie du livre sur Safahat) |
-| `url` | page du livre |
+| `id` | ID du livre |
+| `title` | Titre |
+| `author` | Auteur |
+| `theme` | Histoire ou philosophie |
+| `url` | Lien du livre |
 | `student_id` | `student_2` |
-| `n_chapters` | nombre de chapitres collectés |
-| `n_words` | nombre de mots du texte brut |
+| `n_chapters` | Nombre de chapitres |
+| `n_words` | Nombre de mots |
 
-Le fichier n'a ni champ vide ni doublon (id, url, titre).
+Aucune valeur vide ni doublon (ID, URL, titre).
 
 ## Refaire le corpus
 
-Depuis la racine du dépôt :
+Depuis la racine du projet :
 
 ```bash
 python -m src.scraping.scraper_safahat --limit 25 --contact ton.email@univ
 python -m src.preprocessing.preprocess_arabic
-```
-
-Le scraper garde les 25 premiers livres de chaque catégorie, dans l'ordre du site. Si le site change, la sélection peut changer : `student_2_books.csv` reste la liste des 50 livres utilisés.
