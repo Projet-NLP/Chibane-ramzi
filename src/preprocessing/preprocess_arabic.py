@@ -6,14 +6,13 @@ Sortie : data/processed/student_2_preprocessed.jsonl (un livre par ligne)
 Le découpage train/test est fait ici, par livre.
 """
 import json
-import os
 import random
 import re
 from collections import Counter
+from pathlib import Path
 
 import nltk
 
-# paramètres
 INPUT = "data/raw/student_2_books.jsonl"
 OUTPUT = "data/processed/student_2_preprocessed.jsonl"
 
@@ -43,14 +42,17 @@ BASE_STOPWORDS = """
 عن عنه عنها عنهم منذ لدى لدي لديه لديها ضد عبر بدون
 """.split()
 
+# on garde seulement les lettres arabes
+tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
+stemmer = nltk.stem.ISRIStemmer()
 
-# nettoyage du texte
+
 def nettoyer_texte(text):
     text = re.sub(r"[ؐ-ًؚ-ٰٟۖ-ۭ]", "", text)   # diacritiques
-    text = text.replace("ـ", "")                                                  # tatweel
-    text = re.sub(r"[أإآٱ]", "ا", text)                                           # alef
-    text = text.replace("ى", "ي")                                                 # alef maqsura
-    text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")            # lettres persanes
+    text = text.replace("ـ", "")                                         # tatweel
+    text = re.sub(r"[أإآٱ]", "ا", text)                                  # alef
+    text = text.replace("ى", "ي")                                        # alef maqsura
+    text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")   # lettres persanes
     text = text.replace("ہ", "ه").replace("ھ", "ه")
     if NORMALISER_TA_MARBUTA:
         text = text.replace("ة", "ه")
@@ -59,83 +61,71 @@ def nettoyer_texte(text):
     return text
 
 
-# on garde seulement les lettres arabes
-tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
-
-
-def construire_stopwords():
+def charger_stopwords():
+    if not RETIRER_STOPWORDS:
+        return set()
     nltk.download("stopwords", quiet=True)
-    mots = set(BASE_STOPWORDS) | set(nltk.corpus.stopwords.words("arabic"))
     stopwords = set()
-    for mot in mots:
+    for mot in set(BASE_STOPWORDS) | set(nltk.corpus.stopwords.words("arabic")):
+        # les stopwords sont nettoyés comme le texte
         stopwords.update(tokenizer.tokenize(nettoyer_texte(mot)))
     return stopwords
 
 
-stopwords = construire_stopwords() if RETIRER_STOPWORDS else set()
-isri = nltk.stem.ISRIStemmer()
-
-
-def preprocess(doc):
-    doc = nettoyer_texte(doc)
-    tokens = tokenizer.tokenize(doc)
+def preprocess(text, stopwords):
+    tokens = tokenizer.tokenize(nettoyer_texte(text))
     tokens = [t for t in tokens if len(t) >= MIN_LONGUEUR_TOKEN]
     tokens = [t for t in tokens if t not in stopwords]
     if UTILISER_STEMMING:
-        tokens = [isri.stem(t) for t in tokens]
+        tokens = [stemmer.stem(t) for t in tokens]
     return tokens
 
 
 def decouper_train_test(livres):
     # 20 % des livres de chaque thème vont dans le test
-    par_theme = {}
+    ids_par_theme = {}
     for livre in livres:
-        par_theme.setdefault(livre["theme"], []).append(livre["id"])
+        ids_par_theme.setdefault(livre["theme"], []).append(livre["id"])
     hasard = random.Random(SEED)
     split = {}
-    for theme, ids in par_theme.items():
-        ids = sorted(ids)
+    for ids in ids_par_theme.values():
+        ids.sort()
         hasard.shuffle(ids)
         n_test = max(1, round(len(ids) * TEST_SIZE))
-        for id_livre in ids[:n_test]:
-            split[id_livre] = "test"
-        for id_livre in ids[n_test:]:
-            split[id_livre] = "train"
+        for i, id_livre in enumerate(ids):
+            split[id_livre] = "test" if i < n_test else "train"
     return split
 
 
 def main():
-    livres = []
-    with open(INPUT, "r", encoding="utf-8") as file:
-        for line in file:
-            if line.strip():
-                livres.append(json.loads(line))
+    with open(INPUT, encoding="utf-8") as f:
+        livres = [json.loads(ligne) for ligne in f if ligne.strip()]
     split = decouper_train_test(livres)
+    stopwords = charger_stopwords()
 
     resultats = []
     for livre in livres:
-        tokens = preprocess(livre.get("text", ""))
+        tokens = preprocess(livre.get("text", ""), stopwords)
         if len(tokens) == 0:
             status = "empty"
         elif len(tokens) < MIN_TOKENS:
             status = "too_short"
         else:
             status = "ok"
-        ligne = {cle: valeur for cle, valeur in livre.items() if cle != "text"}
-        ligne.update({"split": split[livre["id"]], "text_clean": " ".join(tokens), "tokens": tokens,
-                      "n_tokens": len(tokens), "status": status})
-        resultats.append(ligne)
+        resultat = dict(livre)
+        resultat.pop("text", None)
+        resultat.update({"split": split[livre["id"]], "text_clean": " ".join(tokens), "tokens": tokens,
+                         "n_tokens": len(tokens), "status": status})
+        resultats.append(resultat)
 
-    os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
-    with open(OUTPUT, "w", encoding="utf-8") as file:
-        for ligne in resultats:
-            file.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+    Path(OUTPUT).parent.mkdir(parents=True, exist_ok=True)
+    with open(OUTPUT, "w", encoding="utf-8") as f:
+        for resultat in resultats:
+            f.write(json.dumps(resultat, ensure_ascii=False) + "\n")
 
     print(f"{len(resultats)} livres écrits dans {OUTPUT}")
     print("Statuts :", dict(Counter(r["status"] for r in resultats)))
     print("Thème / split :", dict(Counter((r["theme"], r["split"]) for r in resultats)))
-    frequents = Counter(t for r in resultats if r["split"] == "train" for t in r["tokens"]).most_common(10)
-    print("10 tokens les plus fréquents (train) :", [mot for mot, _ in frequents])
 
 
 if __name__ == "__main__":
