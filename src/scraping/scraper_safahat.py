@@ -5,7 +5,6 @@ Si le script s'arrête, on relance la même commande et il reprend.
 """
 import argparse
 import json
-import logging
 import os
 import random
 import time
@@ -15,8 +14,6 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 from bs4 import BeautifulSoup
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 try:
     import lxml  # noqa: F401
@@ -24,201 +21,180 @@ try:
 except ImportError:
     PARSER = "html.parser"
 
-BASE_URL = "https://www.safahat.org"
-STUDENT_ID = "student_2"
-
 THEMES = {
     "histoire": "https://www.safahat.org/books/categories/history/",
     "philosophie": "https://www.safahat.org/books/categories/philosophy/",
 }
 
 # sélecteurs CSS
-LIENS_LIVRES = "li.bookCover > a[href]"                # page d'un thème
-TITRE = "article.book div.details > h2"                # page d'un livre
+LIENS_LIVRES = "li.bookCover > a[href]"            # page d'un thème
+TITRE = "article.book div.details > h2"            # page d'un livre
 AUTEUR = "article.book div.details div.author a"
 DESCRIPTION = "article.book div.details div.content p"
-LIENS_CHAPITRES = "div.bookIndex ul.list a[href]"      # sommaire du livre
-TEXTE = "article.chapterContent"                       # page d'un chapitre
-BRUIT = "div.footnote, sup, h2.drafts"                 # notes de bas de page à enlever
+LIENS_CHAPITRES = "div.bookIndex ul.list a[href]"  # sommaire du livre
+TEXTE = "article.chapterContent"                   # page d'un chapitre
+BRUIT = "div.footnote, sup, h2.drafts"             # notes de bas de page à enlever
 
-JSONL_PATH = Path("data/raw/student_2_books.jsonl")
-TIMEOUT = (10, 30)
-PAUSE = (1.5, 3.5)           # pause aléatoire entre deux requêtes (secondes)
-MAX_PAGES_THEME = 50
-MIN_CARACTERES = 500         # texte plus court = livre ignoré
+FICHIER = Path("data/raw/student_2_books.jsonl")
 USER_AGENT = "Mozilla/5.0 (compatible; USTHB-M2-HPC-NLP-student-project)"
-
-log = logging.getLogger("safahat")
-
-
-def make_session():
-    s = requests.Session()
-    s.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ar,fr;q=0.8,en;q=0.5"})
-    retry = Retry(total=3, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504))
-    s.mount("https://", HTTPAdapter(max_retries=retry))
-    return s
+MIN_CARACTERES = 500   # texte plus court : livre ignoré
 
 
-def get_page(session, url):
-    # renvoie None si la page n'a pas pu être récupérée
+def get_page(url):
+    """Télécharge une page (3 essais). Renvoie None si ça échoue."""
+    for essai in range(1, 4):
+        try:
+            r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=(10, 30))
+            if r.status_code in (429, 500, 502, 503, 504):
+                raise requests.RequestException(f"HTTP {r.status_code}")
+            r.raise_for_status()
+            if not r.encoding or r.encoding.lower() == "iso-8859-1":
+                r.encoding = r.apparent_encoding
+            time.sleep(random.uniform(1.5, 3.5))   # pause entre deux requêtes
+            return BeautifulSoup(r.text, PARSER)
+        except requests.RequestException as e:
+            print(f"Erreur sur {url} (essai {essai}/3) : {e}")
+            time.sleep(2 * essai)
+    return None
+
+
+def robots_ok(url):
+    rp = RobotFileParser("https://www.safahat.org/robots.txt")
     try:
-        r = session.get(url, timeout=TIMEOUT)
-        r.raise_for_status()
-        if not r.encoding or r.encoding.lower() == "iso-8859-1":
-            r.encoding = r.apparent_encoding
-        return BeautifulSoup(r.text, PARSER)
-    except requests.exceptions.RequestException as e:
-        log.warning("Erreur sur %s : %s", url, e)
-        return None
-    finally:
-        time.sleep(random.uniform(*PAUSE))
-
-
-def robots_allows(url):
-    rp = RobotFileParser()
-    try:
-        rp.set_url(urljoin(BASE_URL, "/robots.txt"))
         rp.read()
         return rp.can_fetch(USER_AGENT, url)
     except Exception:
-        log.warning("robots.txt illisible : vérifie manuellement les conditions du site.")
-        return True
+        return True   # robots.txt illisible : on continue
 
 
-def get_book_links(session, theme_url, max_books):
-    # page 1 = URL du thème, page n = URL du thème + "n/" (20 livres par page)
+def get_book_links(theme_url, max_books):
     links = []
-    for n in range(1, MAX_PAGES_THEME + 1):
+    for n in range(1, 51):
+        # page 1 = URL du thème, page n = URL du thème + "n/"
         url = theme_url if n == 1 else f"{theme_url}{n}/"
-        soup = get_page(session, url)
+        soup = get_page(url)
         if soup is None:
             break
-        new = 0
+        nb_avant = len(links)
         for a in soup.select(LIENS_LIVRES):
-            full = urljoin(url, a["href"])
-            if full not in links:
-                links.append(full)
-                new += 1
-                if len(links) >= max_books:
-                    return links
-        log.info("  page %d : +%d (total %d)", n, new, len(links))
-        if new == 0:      # plus de nouveaux livres : fin de la pagination
+            lien = urljoin(url, a["href"])
+            if lien not in links:
+                links.append(lien)
+        if len(links) >= max_books:
+            return links[:max_books]
+        if len(links) == nb_avant:   # plus de nouveaux livres : fin
             break
     return links
 
 
-def texte_de(soup, selector):
-    el = soup.select_one(selector)
+def texte(soup, selecteur):
+    el = soup.select_one(selecteur)
     return el.get_text(" ", strip=True) if el else ""
 
 
-def parse_book(session, url, theme):
-    soup = get_page(session, url)
+def get_book(url, theme):
+    """Renvoie le livre sous forme de dictionnaire, ou None s'il est incomplet."""
+    soup = get_page(url)
     if soup is None:
         return None
-    title = texte_de(soup, TITRE)
-    author = texte_de(soup, AUTEUR)
-    description = "\n".join(p.get_text(" ", strip=True) for p in soup.select(DESCRIPTION))
-    chapters = []
+    titre = texte(soup, TITRE)
+    chapitres = []
     for a in soup.select(LIENS_CHAPITRES):
-        c = urljoin(url, a["href"])
-        if c not in chapters:
-            chapters.append(c)
-    if not title or not chapters:
-        log.warning("Titre ou sommaire introuvable pour %s", url)
+        lien = urljoin(url, a["href"])
+        if lien not in chapitres:
+            chapitres.append(lien)
+    if not titre or not chapitres:
+        print("Titre ou sommaire introuvable :", url)
         return None
 
-    parts = []
-    for c in chapters:
-        csoup = get_page(session, c)
-        if csoup is None:
-            log.warning("Chapitre manquant : %s (livre ignoré)", c)
-            return None   # livre incomplet : on ne le sauvegarde pas
-        for el in csoup.select(TEXTE):
-            for bruit in el.select(BRUIT):
+    parties = []
+    for lien in chapitres:
+        page = get_page(lien)
+        if page is None:
+            print("Chapitre manquant, livre ignoré :", lien)
+            return None
+        for article in page.select(TEXTE):
+            for bruit in article.select(BRUIT):
                 bruit.decompose()
-            parts.append(el.get_text("\n", strip=True))
-    text = "\n".join(p for p in parts if p).strip()
-    if len(text) < MIN_CARACTERES:
-        log.warning("Texte très court (%d car.) pour %s", len(text), url)
+            parties.append(article.get_text("\n", strip=True))
+    texte_livre = "\n".join(p for p in parties if p).strip()
+    if len(texte_livre) < MIN_CARACTERES:
+        print("Texte trop court :", url)
         return None
+
     return {
         "id": url.rstrip("/").split("/")[-1],      # id Safahat, ex. 28639404
-        "title": title,
-        "author": author,
+        "title": titre,
+        "author": texte(soup, AUTEUR),
         "theme": theme,
         "url": url,
-        "text": text,
-        "student_id": STUDENT_ID,
-        "description": description,
-        "n_chapters": len(chapters),
+        "text": texte_livre,
+        "student_id": "student_2",
+        "description": "\n".join(p.get_text(" ", strip=True) for p in soup.select(DESCRIPTION)),
+        "n_chapters": len(chapitres),
     }
 
 
-def load_done():
-    # urls déjà collectées et nombre de livres par thème (pour reprendre)
-    done, per_theme = set(), {}
-    if JSONL_PATH.exists():
-        with JSONL_PATH.open(encoding="utf-8") as f:
-            for line in f:
+def livres_deja_faits():
+    """Lit le fichier existant : urls déjà collectées et nombre de livres par thème."""
+    urls, par_theme = set(), {}
+    if FICHIER.exists():
+        with FICHIER.open(encoding="utf-8") as f:
+            for ligne in f:
                 try:
-                    rec = json.loads(line)
+                    livre = json.loads(ligne)
                 except json.JSONDecodeError:
-                    continue  # ligne tronquée par un arrêt brutal
-                done.add(rec["url"])
-                per_theme[rec["theme"]] = per_theme.get(rec["theme"], 0) + 1
-    return done, per_theme
-
-
-def save_book(rec):
-    JSONL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with JSONL_PATH.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-
-
-def run(limit):
-    session = make_session()
-    done, per_theme = load_done()
-    for theme, theme_url in THEMES.items():
-        if not robots_allows(theme_url):
-            log.error("robots.txt interdit %s : thème ignoré.", theme_url)
-            continue
-        need = limit - per_theme.get(theme, 0)
-        if need <= 0:
-            log.info("[%s] déjà complet (%d).", theme, limit)
-            continue
-        log.info("[%s] recherche des liens (%s)", theme, theme_url)
-        # on prend plus de liens que nécessaire, au cas où certains échouent
-        candidates = [u for u in get_book_links(session, theme_url, limit * 2 + len(done)) if u not in done]
-        got = 0
-        for url in candidates:
-            if got >= need:
-                break
-            rec = parse_book(session, url, theme)
-            if rec:
-                save_book(rec)
-                done.add(url)
-                got += 1
-                log.info("[%s] %d/%d  %s", theme, per_theme.get(theme, 0) + got, limit, rec["title"][:60])
-        if got < need:
-            log.warning("[%s] seulement %d/%d livres récupérés.", theme, per_theme.get(theme, 0) + got, limit)
+                    continue   # dernière ligne coupée par un arrêt brutal
+                urls.add(livre["url"])
+                par_theme[livre["theme"]] = par_theme.get(livre["theme"], 0) + 1
+    return urls, par_theme
 
 
 def main():
     global USER_AGENT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limit", type=int, default=25, help="livres par thème (3 pour tester, 25 pour la collecte)")
+    ap.add_argument("--limit", type=int, default=25, help="livres par thème")
     ap.add_argument("--contact", default=os.environ.get("SAFAHAT_CONTACT"),
                     help="e-mail de contact ajouté au User-Agent")
     args = ap.parse_args()
     if args.contact:
         USER_AGENT = USER_AGENT[:-1] + f"; contact: {args.contact})"
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    try:
-        run(args.limit)
-    except KeyboardInterrupt:
-        log.info("Arrêt manuel : relance la même commande pour reprendre.")
+
+    urls, par_theme = livres_deja_faits()
+    FICHIER.parent.mkdir(parents=True, exist_ok=True)
+    if FICHIER.exists() and not FICHIER.read_bytes().endswith((b"\n", b"")):
+        with FICHIER.open("a", encoding="utf-8") as f:
+            f.write("\n")   # dernière ligne coupée : on passe à la ligne
+
+    for theme, theme_url in THEMES.items():
+        if not robots_ok(theme_url):
+            print("robots.txt interdit", theme_url)
+            continue
+        a_faire = args.limit - par_theme.get(theme, 0)
+        if a_faire <= 0:
+            print(f"[{theme}] déjà complet")
+            continue
+        # on prend plus de liens que nécessaire, au cas où certains échouent
+        liens = get_book_links(theme_url, args.limit * 2 + len(urls))
+        nouveaux = 0
+        for url in liens:
+            if nouveaux >= a_faire:
+                break
+            if url in urls:
+                continue
+            livre = get_book(url, theme)
+            if livre:
+                with FICHIER.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(livre, ensure_ascii=False) + "\n")
+                urls.add(url)
+                nouveaux += 1
+                print(f"[{theme}] {par_theme.get(theme, 0) + nouveaux}/{args.limit}  {livre['title'][:60]}")
+        if nouveaux < a_faire:
+            print(f"[{theme}] seulement {par_theme.get(theme, 0) + nouveaux}/{args.limit} livres récupérés")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("Arrêt manuel : relance la même commande pour reprendre.")
