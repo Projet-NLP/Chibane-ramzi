@@ -1,11 +1,11 @@
 """
 Entraînement et évaluation des 5 classifieurs sur le TF-IDF.
-Les classifieurs viennent de scikit-learn, le reste (métriques, graphiques) est écrit à la main.
 
 A. train / test (colonne split du prétraitement)
 B. validation croisée à 5 plis, par livre (le TF-IDF est recalculé dans chaque pli)
 
-Résultats dans results/tables/ et results/figures/
+Les métriques sont calculées pour la classe positive = le 2e thème par ordre alphabétique
+(philosophie). Résultats dans results/tables/ et results/figures/
 """
 import csv
 import json
@@ -13,12 +13,10 @@ import math
 import os
 import random
 import time
-from collections import Counter
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
@@ -27,17 +25,16 @@ from sklearn.tree import DecisionTreeClassifier
 
 from src.vectorization.vectorize_tfidf import charger_corpus, separer_train_test, vectoriser
 
-# paramètres
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "results"
 SEED = 42
-VALIDATION_CROISEE = True
 N_PLIS = 5
 STUDENT_ID = "student_2"
 REPRESENTATION = "tfidf"
 
+METRIQUES = ["accuracy", "precision", "recall", "f1"]
 
-# les 5 classifieurs de l'article
+
 def creer_modeles():
     return {
         "SVM": LinearSVC(C=1.0, max_iter=10000, random_state=SEED),
@@ -48,38 +45,22 @@ def creer_modeles():
     }
 
 
-# métriques
 def matrice_confusion(y_vrai, y_pred, labels):
     # lignes = thème réel, colonnes = thème prédit
-    compte = Counter(zip(y_vrai, y_pred))
-    return [[compte[(reel, predit)] for predit in labels] for reel in labels]
+    matrice = [[0, 0], [0, 0]]
+    for vrai, pred in zip(y_vrai, y_pred):
+        matrice[labels.index(vrai)][labels.index(pred)] += 1
+    return matrice
 
 
-def calculer_metriques(y_vrai, y_pred, labels):
-    n = len(y_vrai)
-    accuracy = sum(1 for a, b in zip(y_vrai, y_pred) if a == b) / n
-    precisions, rappels, f1s, supports = [], [], [], []
-    for classe in labels:
-        vp = sum(1 for a, b in zip(y_vrai, y_pred) if a == classe and b == classe)
-        fp = sum(1 for a, b in zip(y_vrai, y_pred) if a != classe and b == classe)
-        fn = sum(1 for a, b in zip(y_vrai, y_pred) if a == classe and b != classe)
-        precision = vp / (vp + fp) if vp + fp > 0 else 0
-        rappel = vp / (vp + fn) if vp + fn > 0 else 0
-        f1 = 2 * precision * rappel / (precision + rappel) if precision + rappel > 0 else 0
-        precisions.append(precision)
-        rappels.append(rappel)
-        f1s.append(f1)
-        supports.append(vp + fn)
-    nb_classes = len(labels)
-    return {
-        "accuracy": accuracy,
-        "precision_macro": sum(precisions) / nb_classes,
-        "recall_macro": sum(rappels) / nb_classes,
-        "f1_macro": sum(f1s) / nb_classes,
-        "precision_weighted": sum(p * s for p, s in zip(precisions, supports)) / n,
-        "recall_weighted": sum(r * s for r, s in zip(rappels, supports)) / n,
-        "f1_weighted": sum(f * s for f, s in zip(f1s, supports)) / n,
-    }
+def calculer_metriques(matrice):
+    # classe positive = labels[1], donc matrice = [[vn, fp], [fn, vp]]
+    (vn, fp), (fn, vp) = matrice
+    accuracy = (vn + vp) / (vn + fp + fn + vp)
+    precision = vp / (vp + fp) if vp + fp > 0 else 0
+    recall = vp / (vp + fn) if vp + fn > 0 else 0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall > 0 else 0
+    return {"accuracy": accuracy, "precision": precision, "recall": recall, "f1": f1}
 
 
 def moyenne(valeurs):
@@ -91,17 +72,13 @@ def ecart_type(valeurs):
     return math.sqrt(sum((v - m) ** 2 for v in valeurs) / (len(valeurs) - 1))
 
 
-METRIQUES = ["accuracy", "precision_macro", "recall_macro", "f1_macro",
-             "precision_weighted", "recall_weighted", "f1_weighted"]
-
-
-# entraînement et test
 def entrainer_et_tester(train, test, labels):
+    """TF-IDF sur le train, puis les 5 modèles. Une ligne de résultats par modèle."""
     X_train, X_test, vocabulaire, idf = vectoriser([d["tokens"] for d in train], [d["tokens"] for d in test])
     y_train = [d["theme"] for d in train]
     y_test = [d["theme"] for d in test]
 
-    resultats, predictions, modeles = [], {}, {}
+    resultats = []
     for nom, modele in creer_modeles().items():
         debut = time.perf_counter()
         modele.fit(X_train, y_train)
@@ -110,18 +87,16 @@ def entrainer_et_tester(train, test, labels):
         y_pred = list(modele.predict(X_test))
         temps_predict = time.perf_counter() - debut
 
-        ligne = {"representation": REPRESENTATION, "model": nom}
-        ligne.update(calculer_metriques(y_test, y_pred, labels))
+        matrice = matrice_confusion(y_test, y_pred, labels)
+        ligne = {"model": nom, "representation": REPRESENTATION, "student_id": STUDENT_ID}
+        ligne.update(calculer_metriques(matrice))
         ligne.update({"train_time_s": temps_train, "predict_time_s": temps_predict,
                       "n_train": len(train), "n_test": len(test), "n_features": len(vocabulaire),
-                      "seed": SEED, "student_id": STUDENT_ID})
-        ligne["confusion"] = matrice_confusion(y_test, y_pred, labels)
+                      "confusion": matrice, "y_pred": y_pred, "modele": modele})
         resultats.append(ligne)
-        predictions[nom] = y_pred
-        modeles[nom] = modele
-        print(f"{nom:<20} accuracy={ligne['accuracy']:.3f}  F1 macro={ligne['f1_macro']:.3f}  "
+        print(f"{nom:<20} accuracy={ligne['accuracy']:.3f}  F1={ligne['f1']:.3f}  "
               f"train={temps_train:.2f}s  predict={temps_predict:.3f}s")
-    return resultats, predictions, vocabulaire, modeles
+    return resultats, vocabulaire
 
 
 def termes_svm(modele, vocabulaire, k=20):
@@ -132,7 +107,6 @@ def termes_svm(modele, vocabulaire, k=20):
             modele.classes_[1]: [mots[j] for j in ordre[::-1][:k]]}
 
 
-# validation croisée
 def faire_plis(docs, n_plis):
     # les livres de chaque thème sont mélangés puis répartis entre les plis
     hasard = random.Random(SEED)
@@ -147,34 +121,33 @@ def faire_plis(docs, n_plis):
 
 def validation_croisee(docs, labels):
     plis = faire_plis(docs, N_PLIS)
-    lignes = []
-    y_vrai_total = []
-    y_pred_total = {}
+    lignes = []        # une ligne par modèle et par pli
+    matrices = {}      # matrice de confusion cumulée sur les 5 plis
     for k in range(N_PLIS):
         test = plis[k]
         train = [d for i, pli in enumerate(plis) if i != k for d in pli]
         print(f"\n--- pli {k + 1}/{N_PLIS} : {len(train)} livres train, {len(test)} livres test ---")
-        resultats, predictions, _, _ = entrainer_et_tester(train, test, labels)
-        y_vrai_total += [d["theme"] for d in test]
+        resultats, _ = entrainer_et_tester(train, test, labels)
         for r in resultats:
             lignes.append({"model": r["model"], "fold": k, **{m: r[m] for m in METRIQUES}})
-        for nom, y_pred in predictions.items():
-            y_pred_total.setdefault(nom, []).extend(y_pred)
+            total = matrices.setdefault(r["model"], [[0, 0], [0, 0]])
+            for a in range(2):
+                for b in range(2):
+                    total[a][b] += r["confusion"][a][b]
 
     resume = []
-    for nom in y_pred_total:
-        ligne = {"model": nom, "representation": REPRESENTATION, "student_id": STUDENT_ID, "cv_folds": N_PLIS}
+    for nom in matrices:
+        ligne = {"model": nom, "representation": REPRESENTATION, "student_id": STUDENT_ID}
         for m in METRIQUES:
             valeurs = [l[m] for l in lignes if l["model"] == nom]
             ligne[m + "_mean"] = moyenne(valeurs)
             ligne[m + "_std"] = ecart_type(valeurs)
         resume.append(ligne)
-    matrices = {nom: matrice_confusion(y_vrai_total, y_pred, labels) for nom, y_pred in y_pred_total.items()}
     return lignes, resume, matrices
 
 
-# graphiques
 def graphique_metriques(noms_modeles, valeurs, erreurs, titre, fichier):
+    # valeurs : {nom de la métrique: une valeur par modèle}
     plt.figure(figsize=(11, 5))
     largeur = 0.2
     for i, (nom_metrique, v) in enumerate(valeurs.items()):
@@ -196,12 +169,12 @@ def graphique_confusions(matrices, labels, fichier):
         plt.subplot(2, 3, i + 1)
         plt.imshow(matrice, cmap="Blues")
         maximum = max(max(ligne) for ligne in matrice)
-        for a in range(len(labels)):
-            for b in range(len(labels)):
+        for a in range(2):
+            for b in range(2):
                 couleur = "white" if matrice[a][b] > maximum / 2 else "black"
                 plt.text(b, a, str(matrice[a][b]), ha="center", va="center", fontsize=13, color=couleur)
-        plt.xticks(range(len(labels)), labels, rotation=30)
-        plt.yticks(range(len(labels)), labels)
+        plt.xticks(range(2), labels, rotation=30)
+        plt.yticks(range(2), labels)
         plt.xlabel("Thème prédit")
         plt.ylabel("Thème réel")
         plt.title(nom)
@@ -210,28 +183,25 @@ def graphique_confusions(matrices, labels, fichier):
     plt.close()
 
 
-def metriques_pour_graphique(lignes, suffixe=""):
-    noms = {"Accuracy": "accuracy", "Précision (macro)": "precision_macro",
-            "Rappel (macro)": "recall_macro", "F1 (macro)": "f1_macro"}
+def donnees_graphique(lignes, suffixe=""):
+    noms = {"Accuracy": "accuracy", "Precision": "precision", "Recall": "recall", "F1": "f1"}
     return {nom: [l[cle + suffixe] for l in lignes] for nom, cle in noms.items()}
 
 
-# écriture des fichiers
 def ecrire_csv(fichier, lignes, colonnes):
-    with open(fichier, "w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file)
+    with open(fichier, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
         writer.writerow(colonnes)
         for ligne in lignes:
             writer.writerow([round(ligne[c], 4) if isinstance(ligne[c], float) else ligne[c] for c in colonnes])
 
 
 def main():
-    random.seed(SEED)
-    np.random.seed(SEED)
     docs = charger_corpus(INPUT)
     train, test = separer_train_test(docs)
     labels = sorted({d["theme"] for d in docs})
     print(f"{len(docs)} documents : train {len(train)} / test {len(test)} | thèmes : {labels}")
+    print(f"Classe positive pour precision / recall / F1 : {labels[1]}")
 
     os.makedirs(os.path.join(OUT_DIR, "tables"), exist_ok=True)
     os.makedirs(os.path.join(OUT_DIR, "figures"), exist_ok=True)
@@ -240,43 +210,40 @@ def main():
 
     # A. train / test
     print("\n=== A. Train / test ===")
-    resultats, predictions, vocabulaire, modeles = entrainer_et_tester(train, test, labels)
+    resultats, vocabulaire = entrainer_et_tester(train, test, labels)
     noms_modeles = [r["model"] for r in resultats]
 
-    colonnes = ["representation", "model"] + METRIQUES + ["train_time_s", "predict_time_s",
-                                                          "n_train", "n_test", "n_features", "seed", "student_id"]
+    colonnes = ["model", "representation", "student_id"] + METRIQUES + \
+               ["train_time_s", "predict_time_s", "n_train", "n_test", "n_features"]
     ecrire_csv(table("results.csv"), resultats, colonnes)
-    with open(table("predictions.csv"), "w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file)
+    with open(table("predictions.csv"), "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
         writer.writerow(["id", "y_true"] + noms_modeles)
         for i, d in enumerate(test):
-            writer.writerow([d["id"], d["theme"]] + [predictions[nom][i] for nom in noms_modeles])
-    with open(table("top_terms_svm.json"), "w", encoding="utf-8") as file:
-        json.dump(termes_svm(modeles["SVM"], vocabulaire), file, ensure_ascii=False, indent=2)
+            writer.writerow([d["id"], d["theme"]] + [r["y_pred"][i] for r in resultats])
+    with open(table("top_terms_svm.json"), "w", encoding="utf-8") as f:
+        json.dump(termes_svm(resultats[0]["modele"], vocabulaire), f, ensure_ascii=False, indent=2)
 
-    graphique_metriques(noms_modeles, metriques_pour_graphique(resultats), None,
+    graphique_metriques(noms_modeles, donnees_graphique(resultats), None,
                         f"TF-IDF, train/test ({len(test)} livres de test, {len(vocabulaire)} termes)",
                         figure("comparison_metrics.png"))
     graphique_confusions({r["model"]: r["confusion"] for r in resultats}, labels, figure("confusion_matrices.png"))
 
     # B. validation croisée
-    if VALIDATION_CROISEE:
-        print(f"\n=== B. Validation croisée ({N_PLIS} plis) ===")
-        lignes, resume, matrices = validation_croisee(docs, labels)
-        ecrire_csv(table("cv_folds.csv"), lignes, ["model", "fold"] + METRIQUES)
-        colonnes_cv = ["model", "representation", "student_id", "cv_folds"] + \
-                      [m + s for m in METRIQUES for s in ("_mean", "_std")]
-        ecrire_csv(table("results_cv.csv"), resume, colonnes_cv)
-        graphique_metriques(noms_modeles, metriques_pour_graphique(resume, "_mean"),
-                            metriques_pour_graphique(resume, "_std"),
-                            f"TF-IDF, validation croisée {N_PLIS} plis (moyenne ± écart-type)",
-                            figure("comparison_metrics_cv.png"))
-        graphique_confusions(matrices, labels, figure("confusion_matrices_cv.png"))
-        print("\nValidation croisée (accuracy et F1 macro, moyenne ± écart-type) :")
-        for r in resume:
-            print(f"{r['model']:<20} accuracy={r['accuracy_mean']:.3f} ± {r['accuracy_std']:.3f}   "
-                  f"F1 macro={r['f1_macro_mean']:.3f} ± {r['f1_macro_std']:.3f}")
+    print(f"\n=== B. Validation croisée ({N_PLIS} plis) ===")
+    lignes, resume, matrices = validation_croisee(docs, labels)
+    ecrire_csv(table("cv_folds.csv"), lignes, ["model", "fold"] + METRIQUES)
+    colonnes_cv = ["model", "representation", "student_id"] + [m + s for m in METRIQUES for s in ("_mean", "_std")]
+    ecrire_csv(table("results_cv.csv"), resume, colonnes_cv)
+    graphique_metriques(noms_modeles, donnees_graphique(resume, "_mean"), donnees_graphique(resume, "_std"),
+                        f"TF-IDF, validation croisée {N_PLIS} plis (moyenne ± écart-type)",
+                        figure("comparison_metrics_cv.png"))
+    graphique_confusions(matrices, labels, figure("confusion_matrices_cv.png"))
 
+    print("\nValidation croisée (moyenne ± écart-type) :")
+    for r in resume:
+        print(f"{r['model']:<20} accuracy={r['accuracy_mean']:.3f} ± {r['accuracy_std']:.3f}   "
+              f"F1={r['f1_mean']:.3f} ± {r['f1_std']:.3f}")
     print(f"\nRésultats dans {OUT_DIR}/")
 
 

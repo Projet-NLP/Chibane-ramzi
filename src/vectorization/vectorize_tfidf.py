@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 """
 TF-IDF écrit à la main.
 
@@ -14,9 +13,6 @@ Option NORMALISER : chaque vecteur est divisé par sa norme (pas dans la formule
 Entrée : data/processed/student_2_preprocessed.jsonl
 Sortie : data/processed/tfidf/
 """
-=======
-
->>>>>>> 96a20d5a68ef1d6c2e9c21a1b3f48f9e8e1e62da
 import json
 import math
 import os
