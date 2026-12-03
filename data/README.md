@@ -34,7 +34,6 @@ Depuis la racine du dépôt :
 
 ```bash
 python -m src.scraping.scraper_safahat --limit 25 --contact ton.email@univ
-python -m src.scraping.export_metadata
 python -m src.preprocessing.preprocess_arabic
 ```
 
