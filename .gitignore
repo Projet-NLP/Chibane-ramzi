@@ -4,7 +4,6 @@ data/processed/
 data/tfidf/
 data/texts/
 *.jsonl
-!data/metadata/*.jsonl
 
 # --- Captures de pages web (contiennent des ressources du site) ---
 *.html

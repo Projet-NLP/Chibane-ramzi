@@ -66,7 +66,7 @@ La validation croisée donne des résultats compris entre 88 % et 94 % d'Accurac
 
 ## Organisation
 
-- `data/` : métadonnées et corpus.
+- `data/` : corpus (non publié sur GitHub, voir `data/README.md`).
 - `src/` : scripts de collecte, prétraitement, vectorisation et évaluation.
 - `results/` : tableaux et graphiques.
 
