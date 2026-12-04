@@ -62,7 +62,9 @@ Ils comprennent :
 - Les graphiques de comparaison.
 - Les matrices de confusion.
 
-La validation croisée donne des résultats compris entre 88 % et 94 % d'Accuracy.
+Sur le jeu de test (16 livres), SVM, KNN et Logistic Regression ont 100 % d'Accuracy, Random Forest 94 % et Decision Tree 81 %.
+
+En validation croisée (5 plis), l'Accuracy va de 82 % (Decision Tree) à 96 % (SVM, KNN et Logistic Regression).
 
 ## Organisation
 
