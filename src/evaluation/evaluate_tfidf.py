@@ -1,7 +1,7 @@
 """
 Entraînement et évaluation des 5 classifieurs sur le TF-IDF.
 
-A. train / test (colonne split du prétraitement)
+A. train / test, 2/3 - 1/3 (colonne split du prétraitement)
 B. validation croisée à 5 plis, par livre (le TF-IDF est recalculé dans chaque pli)
 
 Les métriques sont calculées pour la classe positive = le 2e thème par ordre alphabétique

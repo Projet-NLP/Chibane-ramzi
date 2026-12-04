@@ -7,7 +7,7 @@ TF-IDF écrit à la main.
 
 n(t,d) : occurrences de t dans d, n(d) : nombre de mots de d,
 N : nombre de documents, n(t) : nombre de documents qui contiennent t.
-Le vocabulaire et l'IDF sont calculés sur le train seulement.
+Le vocabulaire (tous les mots du train) et l'IDF sont calculés sur le train seulement.
 Option NORMALISER : chaque vecteur est divisé par sa norme (pas dans la formule de base).
 
 Entrée : data/processed/student_2_preprocessed.jsonl
@@ -23,8 +23,6 @@ import numpy as np
 # paramètres
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "data/processed/tfidf"
-MIN_DF = 2        # mots présents dans au moins 2 documents du train
-MAX_DF = 0.9      # ... et dans au plus 90 % des documents (l'IDF reste positif)
 TOP_K = 15        # termes affichés par thème
 EXEMPLE = True    # affiche un petit exemple calculé à la main
 NORMALISER = True   # divise chaque vecteur par sa norme (voir README) ; False = TF-IDF de base seul
@@ -56,12 +54,10 @@ def doc_frequency(corpus):
     return df
 
 
-def construire_vocabulaire(corpus, min_df=MIN_DF, max_df=MAX_DF):
+def construire_vocabulaire(corpus):
     # dictionnaire mot -> index, par ordre alphabétique
     df = doc_frequency(corpus)
-    N = len(corpus)
-    mots = [m for m in df if df[m] >= min_df and df[m] <= max_df * N]
-    vocabulaire = {mot: i for i, mot in enumerate(sorted(mots))}
+    vocabulaire = {mot: i for i, mot in enumerate(sorted(df))}
     return vocabulaire, df
 
 
@@ -134,7 +130,7 @@ def termes_par_theme(X, themes, vocabulaire, k=TOP_K):
 def exemple():
     corpus = [["كتاب", "تاريخ", "مصر"], ["كتاب", "فلسفة", "عقل", "عقل"],
               ["تاريخ", "مصر", "نيل"], ["فلسفة", "عقل", "منطق"]]
-    vocabulaire, df = construire_vocabulaire(corpus, min_df=1, max_df=1.0)
+    vocabulaire, df = construire_vocabulaire(corpus)
     idf = calcul_idf(vocabulaire, df, len(corpus))
     X = tfidf_corpus(corpus, vocabulaire, idf)
     print("\n=== Exemple : 4 documents ===")

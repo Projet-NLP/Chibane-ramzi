@@ -1,6 +1,6 @@
-model,representation,student_id,cv_folds,accuracy_mean,accuracy_std,precision_macro_mean,precision_macro_std,recall_macro_mean,recall_macro_std,f1_macro_mean,f1_macro_std,precision_weighted_mean,precision_weighted_std,recall_weighted_mean,recall_weighted_std,f1_weighted_mean,f1_weighted_std
-SVM,tfidf,student_2,5,0.94,0.0894,0.9433,0.0879,0.94,0.0894,0.9398,0.0896,0.9433,0.0879,0.94,0.0894,0.9398,0.0896
-Decision Tree,tfidf,student_2,5,0.94,0.0548,0.95,0.0456,0.94,0.0548,0.9394,0.0553,0.95,0.0456,0.94,0.0548,0.9394,0.0553
-Random Forest,tfidf,student_2,5,0.88,0.1095,0.8917,0.1087,0.88,0.1095,0.8788,0.1107,0.8917,0.1087,0.88,0.1095,0.8788,0.1107
-KNN,tfidf,student_2,5,0.9,0.0707,0.9214,0.0509,0.9,0.0707,0.8977,0.0737,0.9214,0.0509,0.9,0.0707,0.8977,0.0737
-Logistic Regression,tfidf,student_2,5,0.94,0.0894,0.9433,0.0879,0.94,0.0894,0.9398,0.0896,0.9433,0.0879,0.94,0.0894,0.9398,0.0896
+model,representation,student_id,accuracy_mean,accuracy_std,precision_mean,precision_std,recall_mean,recall_std,f1_mean,f1_std
+SVM,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498
+Decision Tree,tfidf,student_2,0.82,0.0837,0.8533,0.1445,0.8,0.0,0.821,0.0687
+Random Forest,tfidf,student_2,0.92,0.0837,0.8933,0.0983,0.96,0.0894,0.9236,0.0827
+KNN,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498
+Logistic Regression,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498

@@ -17,12 +17,12 @@ INPUT = "data/raw/student_2_books.jsonl"
 OUTPUT = "data/processed/student_2_preprocessed.jsonl"
 
 NORMALISER_TA_MARBUTA = False   # ة -> ه
-NORMALISER_HAMZA = False        # ؤ -> و, ئ -> ي
+NORMALISER_HAMZA = True         # ؤ ئ -> ا (comme dans l'article)
 RETIRER_STOPWORDS = True
-UTILISER_STEMMING = True        # ISRIStemmer de NLTK
+UTILISER_STEMMING = False       # ISRIStemmer de NLTK (absent de l'article)
 MIN_LONGUEUR_TOKEN = 2          # on retire les lettres isolées
 MIN_TOKENS = 100                # en dessous, le livre est marqué "too_short"
-TEST_SIZE = 0.2
+TEST_SIZE = 1 / 3                # un tiers des livres de chaque thème pour le test
 SEED = 42
 
 # nos stopwords (ceux de NLTK sont ajoutés plus bas)
@@ -57,7 +57,7 @@ def nettoyer_texte(text):
     if NORMALISER_TA_MARBUTA:
         text = text.replace("ة", "ه")
     if NORMALISER_HAMZA:
-        text = text.replace("ؤ", "و").replace("ئ", "ي")
+        text = text.replace("ؤ", "ا").replace("ئ", "ا")
     return text
 
 
@@ -82,7 +82,7 @@ def preprocess(text, stopwords):
 
 
 def decouper_train_test(livres):
-    # 20 % des livres de chaque thème vont dans le test
+    # un tiers des livres de chaque thème va dans le test
     ids_par_theme = {}
     for livre in livres:
         ids_par_theme.setdefault(livre["theme"], []).append(livre["id"])
