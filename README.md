@@ -75,3 +75,5 @@ En validation croisée (5 plis), l'Accuracy va de 82 % (Decision Tree) à 96 % (
 ## Référence
 
 T. Sabri, O. El Beggar, M. Kissi, *Comparative study of Arabic text classification using feature vectorization methods*, 2022.
+
+Liste de mots vides : [arabic-stop-words](https://github.com/mohataher/arabic-stop-words) (mohataher), complétée par celle de NLTK.

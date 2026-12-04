@@ -1,61 +1,59 @@
 """
-Prétraitement des textes arabes.
+Prétraitement commun des textes arabes (les 4 étudiants utilisent ce même script).
 
-Entrée : data/raw/student_2_books.jsonl
-Sortie : data/processed/student_2_preprocessed.jsonl (un livre par ligne)
-Le découpage train/test est fait ici, par livre.
+Usage, depuis la racine du projet :
+    python -m src.preprocessing.preprocess_arabic                          # tous les data/raw/*.jsonl
+    python -m src.preprocessing.preprocess_arabic data/raw/student_2_books.jsonl
+
+Entrée : data/raw/student_N_books.jsonl  (un livre par ligne : id, theme, text, ...)
+Sortie : data/processed/student_N_preprocessed.jsonl
+
+Le prétraitement suit l'article (lettres arabes seulement, sans diacritiques, alef et hamza
+normalisés, stopwords retirés). Le découpage train/test (2/3 - 1/3) se fait par livre et par thème,
+et ne dépend que de l'id des livres du thème : il est le même pour tout le monde.
 """
+import glob
 import json
+import os
 import random
 import re
+import sys
 from collections import Counter
-from pathlib import Path
 
 import nltk
 
-INPUT = "data/raw/student_2_books.jsonl"
-OUTPUT = "data/processed/student_2_preprocessed.jsonl"
-
-MIN_LONGUEUR_TOKEN = 2          # on retire les lettres isolées
-MIN_TOKENS = 100                # en dessous, le livre est marqué "too_short"
-TEST_SIZE = 1 / 3               # un tiers des livres de chaque thème pour le test
+MIN_LONGUEUR_TOKEN = 2   # on retire les lettres isolées
+MIN_TOKENS = 100         # en dessous, le livre est marqué "too_short"
+TEST_SIZE = 1 / 3        # un tiers des livres de chaque thème pour le test
 SEED = 42
 
-# nos stopwords (ceux de NLTK sont ajoutés plus bas)
-BASE_STOPWORDS = """
-من في على الى إلى عن مع هذا هذه هذان هاتان ذلك تلك هؤلاء أولئك اولئك هنا هناك هنالك
-الذي التي الذين اللذان اللتان اللاتي اللائي ما ماذا متى أين اين كيف لماذا هل
-أن ان إن أنّ إنّ إنه إنها أنه أنها أنهم إنهم كان كانت كانوا كنت كنا يكون تكون يكن تكن
-لم لن لا ليس ليست ليسوا قد لقد ثم أو او أم بل لكن لكنّ لكنه لكنها
-إذا اذا إذ اذ حتى بعد قبل بين عند عندما حيث كل بعض أي اي غير سوى دون خلال منذ مثل نحو
-فوق تحت أمام وراء حول عليه عليها عليهم عليهما إليه إليها إليهم منه منها منهم فيه فيها فيهم
-به بها بهم له لها لهم لهما هو هي هم هن هما أنت انا أنا نحن أنتم أنتن
-كما كذلك لذلك هكذا الآن الان اليوم أيضا ايضا فقط جدا كثير كثيرا قليل
-ربما لعل ليت كلا كلتا أحد احد إحدى احدى نفس ذات ذو ذوو عدة
-يا أيها أيتها إلا الا إنما انما أما اما لو لولا سوف كي لكي
-قال قالت يقول وقد وهو وهي وكان وفي ومن وعلى والى وإلى وأن وان وما ولا ولم ولن وقال
-فقد فهو فهي فكان فإن فان فما فلا فلم
-عن عنه عنها عنهم منذ لدى لدي لديه لديها ضد عبر بدون
-""".split()
+# stopwords : liste GitHub (mohataher/arabic-stop-words, copiée dans stopwords_ar.txt) + celle de NLTK
+STOPWORDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stopwords_ar.txt")
 
 # on garde seulement les lettres arabes
-tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
+tokenizer = nltk.RegexpTokenizer(r"[\u0621-\u064A]+")
 
 
 def nettoyer_texte(text):
-    text = re.sub(r"[ؐ-ًؚ-ٰٟۖ-ۭ]", "", text)   # diacritiques
-    text = text.replace("ـ", "")                                         # tatweel
-    text = re.sub(r"[أإآٱؤئ]", "ا", text)                                # alef et hamza -> alef (article)
-    text = text.replace("ى", "ي")                                        # alef maqsura
+    text = re.sub(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]", "", text)   # diacritiques
+    text = text.replace("\u0640", "")                                  # tatweel
+    text = re.sub(r"[أإآٱؤئ]", "ا", text)                              # alef et hamza -> alef (article)
+    text = text.replace("ى", "ي")                                       # alef maqsura
     text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")   # lettres persanes
     text = text.replace("ہ", "ه").replace("ھ", "ه")
     return text
 
 
 def charger_stopwords():
-    nltk.download("stopwords", quiet=True)
+    with open(STOPWORDS_FILE, encoding="utf-8-sig") as f:
+        liste_github = f.read().split()
+    try:
+        nltk.data.find("corpora/stopwords")
+    except LookupError:
+        nltk.download("stopwords", quiet=True)
+
     stopwords = set()
-    for mot in set(BASE_STOPWORDS) | set(nltk.corpus.stopwords.words("arabic")):
+    for mot in set(liste_github) | set(nltk.corpus.stopwords.words("arabic")):
         # les stopwords sont nettoyés comme le texte
         stopwords.update(tokenizer.tokenize(nettoyer_texte(mot)))
     return stopwords
@@ -72,22 +70,24 @@ def decouper_train_test(livres):
     ids_par_theme = {}
     for livre in livres:
         ids_par_theme.setdefault(livre["theme"], []).append(livre["id"])
-    hasard = random.Random(SEED)
     split = {}
-    for ids in ids_par_theme.values():
+    for theme, ids in ids_par_theme.items():
         ids.sort()
-        hasard.shuffle(ids)
+        random.Random(SEED).shuffle(ids)   # un mélange par thème : il ne dépend pas des autres thèmes
         n_test = max(1, round(len(ids) * TEST_SIZE))
         for i, id_livre in enumerate(ids):
             split[id_livre] = "test" if i < n_test else "train"
     return split
 
 
-def main():
-    with open(INPUT, encoding="utf-8") as f:
+def traiter_fichier(entree, stopwords):
+    # data/raw/student_2_books.jsonl -> data/processed/student_2_preprocessed.jsonl
+    nom = os.path.basename(entree).replace("_books.jsonl", "").replace(".jsonl", "")
+    sortie = os.path.join("data", "processed", nom + "_preprocessed.jsonl")
+
+    with open(entree, encoding="utf-8") as f:
         livres = [json.loads(ligne) for ligne in f if ligne.strip()]
     split = decouper_train_test(livres)
-    stopwords = charger_stopwords()
 
     resultats = []
     for livre in livres:
@@ -104,14 +104,23 @@ def main():
                          "n_tokens": len(tokens), "status": status})
         resultats.append(resultat)
 
-    Path(OUTPUT).parent.mkdir(parents=True, exist_ok=True)
-    with open(OUTPUT, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(sortie), exist_ok=True)
+    with open(sortie, "w", encoding="utf-8") as f:
         for resultat in resultats:
             f.write(json.dumps(resultat, ensure_ascii=False) + "\n")
 
-    print(f"{len(resultats)} livres écrits dans {OUTPUT}")
-    print("Statuts :", dict(Counter(r["status"] for r in resultats)))
-    print("Thème / split :", dict(Counter((r["theme"], r["split"]) for r in resultats)))
+    print(f"{entree} : {len(resultats)} livres écrits dans {sortie}")
+    print("  Statuts :", dict(Counter(r["status"] for r in resultats)))
+    print("  Thème / split :", dict(Counter((r["theme"], r["split"]) for r in resultats)))
+
+
+def main():
+    fichiers = sys.argv[1:] or sorted(glob.glob("data/raw/*.jsonl"))
+    if not fichiers:
+        sys.exit("Aucun fichier trouvé dans data/raw/")
+    stopwords = charger_stopwords()
+    for fichier in fichiers:
+        traiter_fichier(fichier, stopwords)
 
 
 if __name__ == "__main__":
