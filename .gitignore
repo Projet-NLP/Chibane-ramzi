@@ -1,37 +1,6 @@
-# --- Données : les textes des livres ne sont PAS redistribuables (voir data/README.md) ---
+# textes des livres (non redistribuables, voir data/README.md)
 data/raw/
 data/processed/
-data/tfidf/
-data/texts/
-*.jsonl
 
-# --- Captures de pages web (contiennent des ressources du site) ---
-*.html
-*_files/
-
-# --- Python ---
 __pycache__/
-*.py[cod]
-*.egg-info/
 .venv/
-venv/
-env/
-.pytest_cache/
-.mypy_cache/
-.ipynb_checkpoints/
-*.joblib
-*.npz
-*.npy
-
-# --- VS Code / JetBrains ---
-.vscode/
-.idea/
-
-# --- Système et fichiers temporaires ---
-.DS_Store
-Thumbs.db
-desktop.ini
-*.log
-*.tmp
-*.bak
-.env

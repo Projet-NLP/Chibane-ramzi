@@ -5,7 +5,6 @@ Si le script s'arrête, on relance la même commande et il reprend.
 """
 import argparse
 import json
-import os
 import random
 import time
 from pathlib import Path
@@ -14,12 +13,6 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 from bs4 import BeautifulSoup
-
-try:
-    import lxml  # noqa: F401
-    PARSER = "lxml"
-except ImportError:
-    PARSER = "html.parser"
 
 THEMES = {
     "histoire": "https://www.safahat.org/books/categories/history/",
@@ -51,7 +44,7 @@ def get_page(url):
             if not r.encoding or r.encoding.lower() == "iso-8859-1":
                 r.encoding = r.apparent_encoding
             time.sleep(random.uniform(1.5, 3.5))   # pause entre deux requêtes
-            return BeautifulSoup(r.text, PARSER)
+            return BeautifulSoup(r.text, "lxml")
         except requests.RequestException as e:
             print(f"Erreur sur {url} (essai {essai}/3) : {e}")
             time.sleep(2 * essai)
@@ -151,14 +144,9 @@ def livres_deja_faits():
 
 
 def main():
-    global USER_AGENT
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=25, help="livres par thème")
-    ap.add_argument("--contact", default=os.environ.get("SAFAHAT_CONTACT"),
-                    help="e-mail de contact ajouté au User-Agent")
     args = ap.parse_args()
-    if args.contact:
-        USER_AGENT = USER_AGENT[:-1] + f"; contact: {args.contact})"
 
     urls, par_theme = livres_deja_faits()
     FICHIER.parent.mkdir(parents=True, exist_ok=True)

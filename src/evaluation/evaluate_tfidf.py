@@ -8,7 +8,6 @@ Les métriques sont calculées pour la classe positive = le 2e thème par ordre 
 (philosophie). Résultats dans results/tables/ et results/figures/
 """
 import csv
-import json
 import math
 import os
 import random
@@ -92,19 +91,11 @@ def entrainer_et_tester(train, test, labels):
         ligne.update(calculer_metriques(matrice))
         ligne.update({"train_time_s": temps_train, "predict_time_s": temps_predict,
                       "n_train": len(train), "n_test": len(test), "n_features": len(vocabulaire),
-                      "confusion": matrice, "y_pred": y_pred, "modele": modele})
+                      "confusion": matrice, "y_pred": y_pred})
         resultats.append(ligne)
         print(f"{nom:<20} accuracy={ligne['accuracy']:.3f}  F1={ligne['f1']:.3f}  "
               f"train={temps_train:.2f}s  predict={temps_predict:.3f}s")
     return resultats, vocabulaire
-
-
-def termes_svm(modele, vocabulaire, k=20):
-    mots = sorted(vocabulaire, key=vocabulaire.get)
-    coef = modele.coef_[0]          # positif -> classes_[1], négatif -> classes_[0]
-    ordre = sorted(range(len(mots)), key=lambda j: coef[j])
-    return {modele.classes_[0]: [mots[j] for j in ordre[:k]],
-            modele.classes_[1]: [mots[j] for j in ordre[::-1][:k]]}
 
 
 def faire_plis(docs, n_plis):
@@ -221,8 +212,6 @@ def main():
         writer.writerow(["id", "y_true"] + noms_modeles)
         for i, d in enumerate(test):
             writer.writerow([d["id"], d["theme"]] + [r["y_pred"][i] for r in resultats])
-    with open(table("top_terms_svm.json"), "w", encoding="utf-8") as f:
-        json.dump(termes_svm(resultats[0]["modele"], vocabulaire), f, ensure_ascii=False, indent=2)
 
     graphique_metriques(noms_modeles, donnees_graphique(resultats), None,
                         f"TF-IDF, train/test ({len(test)} livres de test, {len(vocabulaire)} termes)",

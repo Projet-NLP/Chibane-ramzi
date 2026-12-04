@@ -16,13 +16,9 @@ import nltk
 INPUT = "data/raw/student_2_books.jsonl"
 OUTPUT = "data/processed/student_2_preprocessed.jsonl"
 
-NORMALISER_TA_MARBUTA = False   # ة -> ه
-NORMALISER_HAMZA = True         # ؤ ئ -> ا (comme dans l'article)
-RETIRER_STOPWORDS = True
-UTILISER_STEMMING = False       # ISRIStemmer de NLTK (absent de l'article)
 MIN_LONGUEUR_TOKEN = 2          # on retire les lettres isolées
 MIN_TOKENS = 100                # en dessous, le livre est marqué "too_short"
-TEST_SIZE = 1 / 3                # un tiers des livres de chaque thème pour le test
+TEST_SIZE = 1 / 3               # un tiers des livres de chaque thème pour le test
 SEED = 42
 
 # nos stopwords (ceux de NLTK sont ajoutés plus bas)
@@ -44,26 +40,19 @@ BASE_STOPWORDS = """
 
 # on garde seulement les lettres arabes
 tokenizer = nltk.RegexpTokenizer(r"[ء-ي]+")
-stemmer = nltk.stem.ISRIStemmer()
 
 
 def nettoyer_texte(text):
     text = re.sub(r"[ؐ-ًؚ-ٰٟۖ-ۭ]", "", text)   # diacritiques
     text = text.replace("ـ", "")                                         # tatweel
-    text = re.sub(r"[أإآٱ]", "ا", text)                                  # alef
+    text = re.sub(r"[أإآٱؤئ]", "ا", text)                                # alef et hamza -> alef (article)
     text = text.replace("ى", "ي")                                        # alef maqsura
     text = text.replace("ک", "ك").replace("ی", "ي").replace("ے", "ي")   # lettres persanes
     text = text.replace("ہ", "ه").replace("ھ", "ه")
-    if NORMALISER_TA_MARBUTA:
-        text = text.replace("ة", "ه")
-    if NORMALISER_HAMZA:
-        text = text.replace("ؤ", "ا").replace("ئ", "ا")
     return text
 
 
 def charger_stopwords():
-    if not RETIRER_STOPWORDS:
-        return set()
     nltk.download("stopwords", quiet=True)
     stopwords = set()
     for mot in set(BASE_STOPWORDS) | set(nltk.corpus.stopwords.words("arabic")):
@@ -75,10 +64,7 @@ def charger_stopwords():
 def preprocess(text, stopwords):
     tokens = tokenizer.tokenize(nettoyer_texte(text))
     tokens = [t for t in tokens if len(t) >= MIN_LONGUEUR_TOKEN]
-    tokens = [t for t in tokens if t not in stopwords]
-    if UTILISER_STEMMING:
-        tokens = [stemmer.stem(t) for t in tokens]
-    return tokens
+    return [t for t in tokens if t not in stopwords]
 
 
 def decouper_train_test(livres):

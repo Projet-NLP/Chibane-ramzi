@@ -23,8 +23,6 @@ import numpy as np
 # paramètres
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "data/processed/tfidf"
-TOP_K = 15        # termes affichés par thème
-EXEMPLE = True    # affiche un petit exemple calculé à la main
 NORMALISER = True   # divise chaque vecteur par sa norme (voir README) ; False = TF-IDF de base seul
 
 
@@ -104,44 +102,6 @@ def vectoriser(tokens_train, tokens_test):
     return X_train, X_test, vocabulaire, idf
 
 
-# similarité cosinus
-def similarite_cosinus(vecteur1, vecteur2):
-    produit = sum(a * b for a, b in zip(vecteur1, vecteur2))
-    norme1 = math.sqrt(sum(a * a for a in vecteur1))
-    norme2 = math.sqrt(sum(b * b for b in vecteur2))
-    if norme1 == 0 or norme2 == 0:
-        return 0.0
-    return produit / (norme1 * norme2)
-
-
-# termes les plus représentatifs de chaque thème
-def termes_par_theme(X, themes, vocabulaire, k=TOP_K):
-    mots = sorted(vocabulaire, key=vocabulaire.get)
-    resultat = {}
-    for theme in sorted(set(themes)):
-        lignes = [x for x, t in zip(X, themes) if t == theme]
-        moyenne = [sum(colonne) / len(lignes) for colonne in zip(*lignes)]
-        meilleurs = sorted(range(len(mots)), key=lambda j: moyenne[j], reverse=True)[:k]
-        resultat[theme] = [(mots[j], round(moyenne[j], 5)) for j in meilleurs]
-    return resultat
-
-
-# petit exemple
-def exemple():
-    corpus = [["كتاب", "تاريخ", "مصر"], ["كتاب", "فلسفة", "عقل", "عقل"],
-              ["تاريخ", "مصر", "نيل"], ["فلسفة", "عقل", "منطق"]]
-    vocabulaire, df = construire_vocabulaire(corpus)
-    idf = calcul_idf(vocabulaire, df, len(corpus))
-    X = tfidf_corpus(corpus, vocabulaire, idf)
-    print("\n=== Exemple : 4 documents ===")
-    print("Vocabulaire :", vocabulaire)
-    print("IDF         :", {m: round(v, 4) for m, v in idf.items()})
-    for i, ligne in enumerate(X):
-        print(f"doc {i} :", [round(v, 4) for v in ligne])
-    print("cosinus(doc 0, doc 2) =", round(similarite_cosinus(X[0], X[2]), 4))
-    print("cosinus(doc 0, doc 1) =", round(similarite_cosinus(X[0], X[1]), 4))
-
-
 def main():
     docs = charger_corpus(INPUT)
     train, test = separer_train_test(docs)
@@ -150,13 +110,6 @@ def main():
     X_train, X_test, vocabulaire, idf = vectoriser([d["tokens"] for d in train], [d["tokens"] for d in test])
     print(f"Vocabulaire (appris sur le train) : {len(vocabulaire)} termes")
     print(f"X_train : {len(X_train)} x {len(vocabulaire)} | X_test : {len(X_test)} x {len(vocabulaire)}")
-
-    print("\n=== Termes les plus représentatifs par thème (TF-IDF moyen, train) ===")
-    for theme, termes in termes_par_theme(X_train, [d["theme"] for d in train], vocabulaire).items():
-        print(f"[{theme}] " + " | ".join(f"{mot} ({score})" for mot, score in termes))
-
-    if EXEMPLE:
-        exemple()
 
     os.makedirs(OUT_DIR, exist_ok=True)
     np.save(os.path.join(OUT_DIR, "X_train.npy"), np.array(X_train))
