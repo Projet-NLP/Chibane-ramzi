@@ -1,6 +1,0 @@
-model,representation,student_id,accuracy_mean,accuracy_std,precision_mean,precision_std,recall_mean,recall_std,f1_mean,f1_std
-SVM,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498
-Decision Tree,tfidf,student_2,0.8,0.1414,0.8333,0.1559,0.76,0.1673,0.7899,0.1485
-Random Forest,tfidf,student_2,0.92,0.0837,0.8933,0.0983,0.96,0.0894,0.9236,0.0827
-KNN,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498
-Logistic Regression,tfidf,student_2,0.96,0.0548,0.9333,0.0913,1.0,0.0,0.9636,0.0498

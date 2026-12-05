@@ -2,13 +2,12 @@
 Entraînement et évaluation des 5 classifieurs sur le TF-IDF.
 
 A. train / test, 2/3 - 1/3 (colonne split du prétraitement)
-B. validation croisée à 5 plis, par livre (le TF-IDF est recalculé dans chaque pli)
+B. validation : le train est lui-même coupé en 2/3 (apprentissage) et 1/3 (validation), par livre
 
 Les métriques sont calculées pour la classe positive = le 2e thème par ordre alphabétique
 (philosophie). Résultats dans results/tables/ et results/figures/
 """
 import csv
-import math
 import os
 import random
 import time
@@ -27,7 +26,7 @@ from src.vectorization.vectorize_tfidf import charger_corpus, separer_train_test
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "results"
 SEED = 42
-N_PLIS = 5
+TEST_SIZE = 1 / 3
 STUDENT_ID = "student_2"
 REPRESENTATION = "tfidf"
 
@@ -62,15 +61,6 @@ def calculer_metriques(matrice):
     return {"accuracy": accuracy, "precision": precision, "recall": recall, "f1": f1}
 
 
-def moyenne(valeurs):
-    return sum(valeurs) / len(valeurs)
-
-
-def ecart_type(valeurs):
-    m = moyenne(valeurs)
-    return math.sqrt(sum((v - m) ** 2 for v in valeurs) / (len(valeurs) - 1))
-
-
 def entrainer_et_tester(train, test, labels):
     """TF-IDF sur le train, puis les 5 modèles. Une ligne de résultats par modèle."""
     X_train, X_test, vocabulaire, idf = vectoriser([d["tokens"] for d in train], [d["tokens"] for d in test])
@@ -98,52 +88,25 @@ def entrainer_et_tester(train, test, labels):
     return resultats, vocabulaire
 
 
-def faire_plis(docs, n_plis):
-    # les livres de chaque thème sont mélangés puis répartis entre les plis
-    hasard = random.Random(SEED)
-    plis = [[] for _ in range(n_plis)]
-    for theme in sorted({d["theme"] for d in docs}):
-        livres = [d for d in docs if d["theme"] == theme]
-        hasard.shuffle(livres)
-        for i, livre in enumerate(livres):
-            plis[i % n_plis].append(livre)
-    return plis
+def decouper_validation(train):
+    # même découpage que le prétraitement : par livre et par thème, 2/3 - 1/3
+    sous_train, validation = [], []
+    for theme in sorted({d["theme"] for d in train}):
+        livres = sorted((d for d in train if d["theme"] == theme), key=lambda d: d["id"])
+        random.Random(SEED).shuffle(livres)
+        n_val = max(1, round(len(livres) * TEST_SIZE))
+        validation += livres[:n_val]
+        sous_train += livres[n_val:]
+    return sous_train, validation
 
 
-def validation_croisee(docs, labels):
-    plis = faire_plis(docs, N_PLIS)
-    lignes = []        # une ligne par modèle et par pli
-    matrices = {}      # matrice de confusion cumulée sur les 5 plis
-    for k in range(N_PLIS):
-        test = plis[k]
-        train = [d for i, pli in enumerate(plis) if i != k for d in pli]
-        print(f"\n--- pli {k + 1}/{N_PLIS} : {len(train)} livres train, {len(test)} livres test ---")
-        resultats, _ = entrainer_et_tester(train, test, labels)
-        for r in resultats:
-            lignes.append({"model": r["model"], "fold": k, **{m: r[m] for m in METRIQUES}})
-            total = matrices.setdefault(r["model"], [[0, 0], [0, 0]])
-            for a in range(2):
-                for b in range(2):
-                    total[a][b] += r["confusion"][a][b]
-
-    resume = []
-    for nom in matrices:
-        ligne = {"model": nom, "representation": REPRESENTATION, "student_id": STUDENT_ID}
-        for m in METRIQUES:
-            valeurs = [l[m] for l in lignes if l["model"] == nom]
-            ligne[m + "_mean"] = moyenne(valeurs)
-            ligne[m + "_std"] = ecart_type(valeurs)
-        resume.append(ligne)
-    return lignes, resume, matrices
-
-
-def graphique_metriques(noms_modeles, valeurs, erreurs, titre, fichier):
+def graphique_metriques(noms_modeles, valeurs, titre, fichier):
     # valeurs : {nom de la métrique: une valeur par modèle}
     plt.figure(figsize=(11, 5))
     largeur = 0.2
     for i, (nom_metrique, v) in enumerate(valeurs.items()):
         positions = [j + (i - 1.5) * largeur for j in range(len(noms_modeles))]
-        plt.bar(positions, v, largeur, label=nom_metrique, yerr=erreurs[nom_metrique] if erreurs else None, capsize=2)
+        plt.bar(positions, v, largeur, label=nom_metrique)
     plt.xticks(range(len(noms_modeles)), noms_modeles)
     plt.ylim(0, 1.1)
     plt.ylabel("Score")
@@ -174,9 +137,9 @@ def graphique_confusions(matrices, labels, fichier):
     plt.close()
 
 
-def donnees_graphique(lignes, suffixe=""):
+def donnees_graphique(lignes):
     noms = {"Accuracy": "accuracy", "Precision": "precision", "Recall": "recall", "F1": "f1"}
-    return {nom: [l[cle + suffixe] for l in lignes] for nom, cle in noms.items()}
+    return {nom: [l[cle] for l in lignes] for nom, cle in noms.items()}
 
 
 def ecrire_csv(fichier, lignes, colonnes):
@@ -213,26 +176,21 @@ def main():
         for i, d in enumerate(test):
             writer.writerow([d["id"], d["theme"]] + [r["y_pred"][i] for r in resultats])
 
-    graphique_metriques(noms_modeles, donnees_graphique(resultats), None,
+    graphique_metriques(noms_modeles, donnees_graphique(resultats),
                         f"TF-IDF, train/test ({len(test)} livres de test, {len(vocabulaire)} termes)",
                         figure("comparison_metrics.png"))
     graphique_confusions({r["model"]: r["confusion"] for r in resultats}, labels, figure("confusion_matrices.png"))
 
-    # B. validation croisée
-    print(f"\n=== B. Validation croisée ({N_PLIS} plis) ===")
-    lignes, resume, matrices = validation_croisee(docs, labels)
-    ecrire_csv(table("cv_folds.csv"), lignes, ["model", "fold"] + METRIQUES)
-    colonnes_cv = ["model", "representation", "student_id"] + [m + s for m in METRIQUES for s in ("_mean", "_std")]
-    ecrire_csv(table("results_cv.csv"), resume, colonnes_cv)
-    graphique_metriques(noms_modeles, donnees_graphique(resume, "_mean"), donnees_graphique(resume, "_std"),
-                        f"TF-IDF, validation croisée {N_PLIS} plis (moyenne ± écart-type)",
-                        figure("comparison_metrics_cv.png"))
-    graphique_confusions(matrices, labels, figure("confusion_matrices_cv.png"))
+    # B. validation : le train est coupé en 2/3 - 1/3
+    sous_train, validation = decouper_validation(train)
+    print(f"\n=== B. Validation (train {len(sous_train)} / validation {len(validation)}) ===")
+    res_val, vocab_val = entrainer_et_tester(sous_train, validation, labels)
+    ecrire_csv(table("results_val.csv"), res_val, colonnes)
+    graphique_metriques(noms_modeles, donnees_graphique(res_val),
+                        f"TF-IDF, validation ({len(validation)} livres, {len(vocab_val)} termes)",
+                        figure("comparison_metrics_val.png"))
+    graphique_confusions({r["model"]: r["confusion"] for r in res_val}, labels, figure("confusion_matrices_val.png"))
 
-    print("\nValidation croisée (moyenne ± écart-type) :")
-    for r in resume:
-        print(f"{r['model']:<20} accuracy={r['accuracy_mean']:.3f} ± {r['accuracy_std']:.3f}   "
-              f"F1={r['f1_mean']:.3f} ± {r['f1_std']:.3f}")
     print(f"\nRésultats dans {OUT_DIR}/")
 
 

@@ -1,0 +1,6 @@
+model,representation,student_id,accuracy,precision,recall,f1,train_time_s,predict_time_s,n_train,n_test,n_features
+SVM,tfidf,student_2,1.0,1.0,1.0,1.0,0.0629,0.0297,22,12,120381
+Decision Tree,tfidf,student_2,0.9167,1.0,0.8333,0.9091,0.0995,0.026,22,12,120381
+Random Forest,tfidf,student_2,0.9167,0.8571,1.0,0.9231,0.2633,0.0371,22,12,120381
+KNN,tfidf,student_2,1.0,1.0,1.0,1.0,0.0577,0.0479,22,12,120381
+Logistic Regression,tfidf,student_2,1.0,1.0,1.0,1.0,0.0975,0.0325,22,12,120381
