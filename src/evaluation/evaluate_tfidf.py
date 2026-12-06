@@ -1,6 +1,9 @@
 """
 Entraînement et évaluation des 5 classifieurs sur le TF-IDF.
 
+Pour chaque modèle, les paramètres sont choisis par validation croisée à 5 plis
+sur le train seulement (le test et la validation ne servent jamais à choisir).
+
 A. train / test, 2/3 - 1/3 (colonne split du prétraitement)
 B. validation : le train est lui-même coupé en 2/3 (apprentissage) et 1/3 (validation), par livre
 
@@ -8,6 +11,7 @@ Les métriques sont calculées pour la classe positive = le 2e thème par ordre 
 (philosophie). Résultats dans results/tables/ et results/figures/
 """
 import csv
+import itertools
 import os
 import random
 import time
@@ -15,6 +19,7 @@ import time
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
@@ -26,6 +31,7 @@ from src.vectorization.vectorize_tfidf import charger_corpus, separer_train_test
 INPUT = "data/processed/student_2_preprocessed.jsonl"
 OUT_DIR = "results"
 SEED = 42
+N_PLIS = 5          # plis de la validation croisée sur le train (choix des paramètres)
 TEST_SIZE = 1 / 3
 STUDENT_ID = "student_2"
 REPRESENTATION = "tfidf"
@@ -33,14 +39,71 @@ REPRESENTATION = "tfidf"
 METRIQUES = ["accuracy", "precision", "recall", "f1"]
 
 
-def creer_modeles():
-    return {
-        "SVM": LinearSVC(C=1.0, max_iter=10000, random_state=SEED),
-        "Decision Tree": DecisionTreeClassifier(random_state=SEED),
-        "Random Forest": RandomForestClassifier(n_estimators=200, random_state=SEED),
-        "KNN": KNeighborsClassifier(n_neighbors=5, metric="cosine", algorithm="brute"),
-        "Logistic Regression": LogisticRegression(C=10.0, max_iter=1000, random_state=SEED),
-    }
+# paramètres testés pour chaque modèle (les valeurs les plus simples d'abord :
+# à score égal, c'est la première combinaison qui est gardée)
+GRILLES = {
+    "SVM": {"C": [0.1, 1, 10]},
+    "Decision Tree": {"max_depth": [2, 3, 5, None], "min_samples_leaf": [3, 2, 1],
+                      "min_samples_split": [6, 4, 2], "criterion": ["gini", "entropy"]},
+    "Random Forest": {"max_depth": [3, 5, None], "min_samples_leaf": [2, 1]},
+    "KNN": {"n_neighbors": [7, 5, 3, 1]},
+    "Logistic Regression": {"C": [0.1, 1, 10, 100]},
+}
+
+
+def creer_modele(nom, params):
+    if nom == "SVM":
+        return LinearSVC(max_iter=10000, random_state=SEED, **params)
+    if nom == "Decision Tree":
+        return DecisionTreeClassifier(random_state=SEED, **params)
+    if nom == "Random Forest":
+        return RandomForestClassifier(n_estimators=200, random_state=SEED, **params)
+    if nom == "KNN":
+        return KNeighborsClassifier(metric="cosine", algorithm="brute", **params)
+    return LogisticRegression(max_iter=1000, random_state=SEED, **params)
+
+
+def faire_plis(docs, n_plis):
+    # chaque thème est mélangé puis réparti entre les plis (chaque pli garde les 2 thèmes)
+    hasard = random.Random(SEED)
+    plis = [[] for _ in range(n_plis)]
+    for theme in sorted({d["theme"] for d in docs}):
+        livres = sorted((d for d in docs if d["theme"] == theme), key=lambda d: d["id"])
+        hasard.shuffle(livres)
+        for i, livre in enumerate(livres):
+            plis[i % n_plis].append(livre)
+    return plis
+
+
+def moyenne(valeurs):
+    return sum(valeurs) / len(valeurs)
+
+
+def accuracy(y_vrai, y_pred):
+    return sum(1 for v, p in zip(y_vrai, y_pred) if v == p) / len(y_vrai)
+
+
+def choisir_parametres(train):
+    """Validation croisée à 5 plis sur le train : renvoie {modèle: (paramètres, score moyen)}."""
+    plis = faire_plis(train, N_PLIS)
+    donnees = []
+    for k in range(N_PLIS):
+        sous_train = [d for i, pli in enumerate(plis) if i != k for d in pli]
+        X_a, X_b, _, _ = vectoriser([d["tokens"] for d in sous_train], [d["tokens"] for d in plis[k]])
+        donnees.append((np.array(X_a), [d["theme"] for d in sous_train],
+                        np.array(X_b), [d["theme"] for d in plis[k]]))
+
+    choix = {}
+    for nom, grille in GRILLES.items():
+        meilleur = (None, -1)
+        for valeurs in itertools.product(*grille.values()):
+            params = dict(zip(grille, valeurs))
+            scores = [accuracy(y_b, creer_modele(nom, params).fit(X_a, y_a).predict(X_b))
+                      for X_a, y_a, X_b, y_b in donnees]
+            if moyenne(scores) > meilleur[1]:
+                meilleur = (params, moyenne(scores))
+        choix[nom] = meilleur
+    return choix
 
 
 def matrice_confusion(y_vrai, y_pred, labels):
@@ -62,13 +125,15 @@ def calculer_metriques(matrice):
 
 
 def entrainer_et_tester(train, test, labels):
-    """TF-IDF sur le train, puis les 5 modèles. Une ligne de résultats par modèle."""
+    """Paramètres choisis sur le train, TF-IDF sur le train, puis les 5 modèles. Une ligne par modèle."""
+    choix = choisir_parametres(train)
     X_train, X_test, vocabulaire, idf = vectoriser([d["tokens"] for d in train], [d["tokens"] for d in test])
     y_train = [d["theme"] for d in train]
     y_test = [d["theme"] for d in test]
 
     resultats = []
-    for nom, modele in creer_modeles().items():
+    for nom, (params, score_cv) in choix.items():
+        modele = creer_modele(nom, params)
         debut = time.perf_counter()
         modele.fit(X_train, y_train)
         temps_train = time.perf_counter() - debut
@@ -76,15 +141,26 @@ def entrainer_et_tester(train, test, labels):
         y_pred = list(modele.predict(X_test))
         temps_predict = time.perf_counter() - debut
 
+        # score sur le train : accuracy du modèle sur les livres qui ont servi à l'entraîner
+        y_pred_train = list(modele.predict(X_train))
+        train_score = accuracy(y_train, y_pred_train)
+
         matrice = matrice_confusion(y_test, y_pred, labels)
         ligne = {"model": nom, "representation": REPRESENTATION, "student_id": STUDENT_ID}
         ligne.update(calculer_metriques(matrice))
+        ligne["train_score"] = train_score
+        ligne["test_score"] = ligne["accuracy"]
+        ligne["cv_score"] = score_cv
+        ligne["best_params"] = ", ".join(f"{k}={v}" for k, v in params.items())
+        ligne["complexite"] = ""
+        if nom == "Decision Tree":
+            ligne["complexite"] = f"profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles"
         ligne.update({"train_time_s": temps_train, "predict_time_s": temps_predict,
                       "n_train": len(train), "n_test": len(test), "n_features": len(vocabulaire),
                       "confusion": matrice, "y_pred": y_pred})
         resultats.append(ligne)
-        print(f"{nom:<20} accuracy={ligne['accuracy']:.3f}  F1={ligne['f1']:.3f}  "
-              f"train={temps_train:.2f}s  predict={temps_predict:.3f}s")
+        print(f"{nom:<20} cv={score_cv:.3f}  train_score={train_score:.3f}  test_score={ligne['accuracy']:.3f}  "
+              f"F1={ligne['f1']:.3f}  {ligne['best_params']}  {ligne['complexite']}")
     return resultats, vocabulaire
 
 
@@ -112,6 +188,23 @@ def graphique_metriques(noms_modeles, valeurs, titre, fichier):
     plt.ylabel("Score")
     plt.title(titre)
     plt.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=4)
+    plt.grid(axis="y", alpha=0.3)
+    plt.savefig(fichier, dpi=150, bbox_inches="tight")
+    plt.close()
+
+
+def graphique_scores(resultats, titre, fichier):
+    # barres côte à côte : score sur le train et score sur le test (ou la validation)
+    noms = [r["model"] for r in resultats]
+    positions = range(len(noms))
+    plt.figure(figsize=(9, 5))
+    plt.bar([p - 0.2 for p in positions], [r["train_score"] for r in resultats], 0.4, label="train_score")
+    plt.bar([p + 0.2 for p in positions], [r["test_score"] for r in resultats], 0.4, label="test_score")
+    plt.xticks(list(positions), noms)
+    plt.ylim(0, 1.1)
+    plt.ylabel("Accuracy")
+    plt.title(titre)
+    plt.legend(loc="lower right")
     plt.grid(axis="y", alpha=0.3)
     plt.savefig(fichier, dpi=150, bbox_inches="tight")
     plt.close()
@@ -167,7 +260,7 @@ def main():
     resultats, vocabulaire = entrainer_et_tester(train, test, labels)
     noms_modeles = [r["model"] for r in resultats]
 
-    colonnes = ["model", "representation", "student_id"] + METRIQUES + \
+    colonnes = ["model", "representation", "student_id"] + METRIQUES + ["train_score", "test_score", "cv_score", "best_params", "complexite"] + \
                ["train_time_s", "predict_time_s", "n_train", "n_test", "n_features"]
     ecrire_csv(table("results.csv"), resultats, colonnes)
     with open(table("predictions.csv"), "w", encoding="utf-8", newline="") as f:
@@ -179,6 +272,7 @@ def main():
     graphique_metriques(noms_modeles, donnees_graphique(resultats),
                         f"TF-IDF, train/test ({len(test)} livres de test, {len(vocabulaire)} termes)",
                         figure("comparison_metrics.png"))
+    graphique_scores(resultats, "TF-IDF : score train et score test", figure("train_vs_test.png"))
     graphique_confusions({r["model"]: r["confusion"] for r in resultats}, labels, figure("confusion_matrices.png"))
 
     # B. validation : le train est coupé en 2/3 - 1/3
@@ -189,6 +283,7 @@ def main():
     graphique_metriques(noms_modeles, donnees_graphique(res_val),
                         f"TF-IDF, validation ({len(validation)} livres, {len(vocab_val)} termes)",
                         figure("comparison_metrics_val.png"))
+    graphique_scores(res_val, "TF-IDF : score train et score validation", figure("train_vs_val.png"))
     graphique_confusions({r["model"]: r["confusion"] for r in res_val}, labels, figure("confusion_matrices_val.png"))
 
     print(f"\nRésultats dans {OUT_DIR}/")

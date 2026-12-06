@@ -1,6 +1,6 @@
-model,representation,student_id,accuracy,precision,recall,f1,train_time_s,predict_time_s,n_train,n_test,n_features
-SVM,tfidf,student_2,1.0,1.0,1.0,1.0,0.4583,0.2009,34,16,151651
-Decision Tree,tfidf,student_2,0.75,0.75,0.75,0.75,0.4659,0.1897,34,16,151651
-Random Forest,tfidf,student_2,0.9375,0.8889,1.0,0.9412,0.6635,0.1206,34,16,151651
-KNN,tfidf,student_2,1.0,1.0,1.0,1.0,0.2376,0.257,34,16,151651
-Logistic Regression,tfidf,student_2,1.0,1.0,1.0,1.0,0.4509,0.1224,34,16,151651
+model,representation,student_id,accuracy,precision,recall,f1,train_score,test_score,cv_score,best_params,complexite,train_time_s,predict_time_s,n_train,n_test,n_features
+SVM,tfidf,student_2,1.0,1.0,1.0,1.0,1.0,1.0,0.9333,C=0.1,,0.1286,0.0556,34,16,151651
+Decision Tree,tfidf,student_2,0.75,0.75,0.75,0.75,0.9706,0.75,0.8833,"max_depth=2, min_samples_leaf=3, min_samples_split=6, criterion=gini","profondeur 2, 3 feuilles",0.1899,0.0499,34,16,151651
+Random Forest,tfidf,student_2,0.9375,0.8889,1.0,0.9412,1.0,0.9375,0.8417,"max_depth=3, min_samples_leaf=2",,0.3316,0.0554,34,16,151651
+KNN,tfidf,student_2,1.0,1.0,1.0,1.0,0.9412,1.0,0.9083,n_neighbors=5,,0.1133,0.0909,34,16,151651
+Logistic Regression,tfidf,student_2,1.0,1.0,1.0,1.0,1.0,1.0,0.9333,C=0.1,,0.1511,0.0601,34,16,151651
