@@ -1,6 +1,4 @@
 # textes des livres (non redistribuables, voir data/README.md)
-data/raw/
-data/processed/
 
 __pycache__/
 .venv/
